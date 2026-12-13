@@ -7,10 +7,17 @@ function mountConversation() {
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0, skyKey = '';
   let holdUntil = 0, idleTimer = 0, scrolled = false, pickerOpen = false;
-  let pendingScan = false, rimDirty = true, needsPaint = false;
+  let pendingScan = false, rimDirty = true, needsPaint = false, sleeping = false;
   const paused = () => pickerOpen || !!idleTimer;
   const host = doc.getElementById('root');
-  const glass = mountLiquidGlass();
+  const pacer=createFramePacer();
+  const glass = mountLiquidGlass(pacer);
+  const feedback=mountTaskFeedback();
+  const historyWindow=mountHistoryWindow(()=>{
+    if(!rim || sleeping || disposed)return;
+    rimDirty=true;
+    if(!paused())syncRim();
+  });
   const controls = mountComposerControls(open => { pickerOpen = open; if(open) hold(180); else resume(); });
   const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
@@ -41,7 +48,8 @@ function mountConversation() {
       setAttr(composer, 'data-codex-prism-prism-box', 1);
       rim = rimCore.createPrismRimCanvasController({
         isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
-        motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs: () => motion() === 'ultra' ? 16 : 32,
+        motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs:pacer.gap, getBubbles:historyWindow.bubbles,
+        getActiveBox:()=>historyWindow.last()?composer:null,
         getAmbientIntensity: () => config.intensity / 100, getAccentTone: spectrum,
         canMountRealCanvas: el => el === composer || el.hasAttribute('data-user-message-bubble'),
         setAttrIfChanged: setAttr, runGuardedMut: fn => fn(), onComposerRimUpdate: mascot.light,
@@ -130,7 +138,8 @@ function mountConversation() {
       rim?.invalidateGeometry();
     }
     if(pickerOpen) return;
-    if(pendingScan || rimDirty) scheduleScan();
+    if(pendingScan) scheduleScan();
+    else if(rimDirty) syncRim();
     if(needsPaint) wake();
   }
   function scroll(ev) {
@@ -155,7 +164,7 @@ function mountConversation() {
     if (disposed || !layer || doc.hidden) return;
     const still = !moving() || !doc.hasFocus() || now >= wakeUntil;
     const dt = now - last;
-    if (!still && dt < (motion() === 'ultra' ? 16 : 32)) return wake();
+    if (!still && dt < pacer.gap(now,'sky')) return wake();
     last = now;
     const dark = mode() === 'dark';
     const intensity = config.intensity / 100;
@@ -184,7 +193,7 @@ function mountConversation() {
     if (!still) wake();
   }
   function onPointer(ev) {
-    if (!moving() || !pane || !config.enabled || paused() || config.performanceMode) return;
+    if (!moving() || !pane || !config.enabled || paused() || config.performanceMode || doc.hidden) return;
     const press = ev.type === 'pointerdown';
     if (!press) { rim?.onPointerMove(ev); glass.move(ev); }
     if (!pane.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
@@ -201,7 +210,7 @@ function mountConversation() {
   }
   function scan() {
     rescanId = 0;
-    if (disposed) return;
+    if (disposed || sleeping) return;
     const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
     const visible = candidates.filter(el => {
       if (el.closest('[data-app-shell-active-page="false"],[role="dialog"],[aria-hidden="true"]')) return false;
@@ -218,12 +227,14 @@ function mountConversation() {
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
-    const {busy:running,phase} = tasks.read(composer,pane);
+    if(historyWindow.sync(pane)) rimDirty=true;
+    const task=tasks.read(composer,pane,historyWindow.last());
+    const running=task.busy;
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
     streaming = running;
     focused = !!composer?.contains(doc.activeElement);
-    mascot.apply(composer, phase);
+    feedback.apply(composer,pane,task);
     controls.apply(composer);
     glass.apply(composer);
     syncRim();
@@ -231,13 +242,14 @@ function mountConversation() {
     if (start) {
       glyphs?.triggerLiftoffBurst();
       wake(1420);
-    } else if (finished) {
+    } else if (finished && task.phase==='done') {
       finishAt = performance.now();
       wake(1320);
     }
     if (!moving()) for (const anim of active) anim.cancel();
   }
   function scheduleScan() {
+    if (sleeping) return;
     if (scrolled && composer?.isConnected) {pendingScan=true;return;}
     if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
   }
@@ -246,15 +258,25 @@ function mountConversation() {
     let count = 0;
     for (const change of changes) {
       if (change.type === 'attributes') {
-        if (change.attributeName !== 'aria-label' || (composer?.contains(change.target) &&
+        if(change.attributeName==='data-app-shell-active-page')historyWindow.dirty();
+        if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
             (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleScan();
         continue;
       }
+      if(config.longChat && pane && change.removedNodes.length && !change.target.closest?.('[data-turn-transcript],'+composerSel)) {
+        for(const node of change.removedNodes) if(node.nodeType===1 &&
+            (node.hasAttribute('data-turn-transcript') || node.querySelector('[data-turn-transcript]'))) {
+          historyWindow.dirty();scheduleScan();break;
+        }
+      }
+      if(streaming && (change.target.closest?.('[data-activity-text-slot]') ||
+        (change.removedNodes.length && [...change.removedNodes].some(n=>n.nodeType===1 && n.matches(taskDetails)))))scheduleScan();
       if (composer && (!composer.isConnected || (composer.contains(change.target) &&
           [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl) || node.querySelector(stopControl)))))) scheduleScan();
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor)) {
+          if(config.longChat && (el.hasAttribute('data-turn-transcript') || el.querySelector('[data-turn-transcript]')))historyWindow.dirty();
           if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
           scheduleScan();
         }
@@ -266,7 +288,11 @@ function mountConversation() {
       }
     }
   });
-  observer.observe(host, { childList:true, subtree:true, attributes:true, attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status','data-final-response','data-turn-error','data-response-error'] });
+  const observe=()=>observer.observe(host, {childList:true,subtree:true,attributes:true,
+    attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status',
+      'data-final-response','data-turn-error','data-response-error','data-tool-kind','data-test-status','data-changed-file-count',
+      'data-approval-pending','data-approval-request','data-approval-prompt']});
+  observe();
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
     if(ev.target.closest?.('[data-selected-reasoning-effort],[data-model-picker-view-toggle]')) { hold(260);return; }
@@ -284,19 +310,36 @@ function mountConversation() {
   listen(doc,'scroll',scroll,{capture:true,passive:true});
   listen(win,'resize',scheduleScan);
   listen(win,'focus',scheduleScan);
-  listen(doc,'visibilitychange', () => {
-    if (doc.hidden) { cancelAnimationFrame(frameId); frameId = wakeUntil = 0; }
+  function release() {
+    cancelAnimationFrame(rescanId);rescanId=0;
+    clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
+    resize.disconnect();observed.clear();observer.disconnect();
+    for(const anim of active)anim.cancel();
+    if(sleeping && !disposed)feedback.suspend();else feedback.clear();
+    controls.destroy();tasks.destroy();glass.destroy();
+    historyWindow.clear();releaseRim();releaseSky();
+    composer=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
+  }
+  function refresh() {
+    const hidden=config.enabled && config.deepSleep && doc.hidden;
+    if(hidden) {
+      if(!sleeping){
+        sleeping=true;
+        release();mascot.destroy();caret.destroy();
+      }
+      return;
+    }
+    if(sleeping){sleeping=false;observe();caret.apply();}
+    cancelAnimationFrame(rescanId);pacer.reset();rimDirty=true;skyKey='';scan();
+  }
+  listen(doc,'visibilitychange',()=>{
+    if(sleeping || config.deepSleep)refresh();
+    else if(doc.hidden){cancelAnimationFrame(frameId);frameId=wakeUntil=0;feedback.suspend();}
     else scheduleScan();
   });
   return {
-    apply() { cancelAnimationFrame(rescanId); rimDirty=true; skyKey=''; scan(); },
+    apply:refresh, preview:feedback.preview,
     tintChanged() { rim?.refreshWpSpec(); sky?.invalidate(); glyphs?.invalidate(); wake(280); },
-    destroy() {
-      cancelAnimationFrame(rescanId);
-      clearTimeout(idleTimer); endScroll();
-      resize.disconnect(); observer.disconnect();
-      for (const anim of active) anim.cancel();
-      controls.destroy(); tasks.destroy(); glass.destroy(); releaseRim(); releaseSky();
-    },
+    destroy:release,
   };
 }

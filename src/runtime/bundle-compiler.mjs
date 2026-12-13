@@ -9,9 +9,9 @@ const scripts = [
   'optics/spring.js', 'optics/ripple-core.js', 'optics/rim.js', 'optics/caret.js',
   'optics/bond.js', 'optics/winter.js', 'optics/rig.js',
   'optics/color.js', 'optics/glass.js', 'scenes.js', 'wallpaper-engine.js', 'smooth-caret.js', 'mascot-companion.js',
-  'task-signals.js', 'composer-controls.js', 'conversation.js', 'dock-views.js', 'prism-dock.js', 'runtime-entry.js',
+  'scheduling.js', 'task-signals.js', 'task-feedback.js', 'composer-controls.js', 'conversation.js', 'dock-views.js', 'prism-dock.js', 'runtime-entry.js',
 ];
-const styles = ['theme-styles.css','composer-controls.css'];
+const styles = ['theme-styles.css','composer-controls.css','task-feedback.css'];
 const dock = ['optics/dock-tokens.css', 'optics/dock-layout.css', 'dock.css'];
 const cache = new Map();
 let lastTemplate;

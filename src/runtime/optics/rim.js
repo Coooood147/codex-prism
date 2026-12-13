@@ -34,7 +34,7 @@ const rimCore = (function (root) {
   function createPrismRimCanvasController({
     isDestroyed: dead, isDarkTheme: isDk, motionReduced: mRed, getMinFrameGapMs: gGap, getAmbientIntensity: gAmb, getAccentTone: gAcc,
     canMountRealCanvas: canCv, setAttrIfChanged: sA, runGuardedMut: gM, getActiveCrystalTrack: gTrk, setCrystalPointerClient: sCrys,
-    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended,
+    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended, getBubbles, getActiveBox,
   }) {
     const ptr = { x: -9999, y: -9999 };
     let raf = 0, idleT = 0, drawAt = 0, pD = true, cacheAt = 0, rectAt = 0, brSig = '', wpPend = 0, dpx = -9999, dpy = -9999;
@@ -169,7 +169,7 @@ const rimCore = (function (root) {
       const d = getDoc();
       if (!d || !isFn(d.querySelectorAll)) return;
       const keepHost = (h) => !dis(h) && (isP(h) || h === trk);
-      if (!fullScan) { for (const cv of [...trkCvs]) if (dis(cv) || !keepHost(cv.parentElement)) rmCv(cv); return; }
+      if (!fullScan || getActiveBox?.()) { for (const cv of [...trkCvs]) if (dis(cv) || !keepHost(cv.parentElement)) rmCv(cv); return; }
       for (const cv of [...trkCvs]) if (dis(cv)) trkCvs.delete(cv);
       qsa(CV_S).forEach((cv) => { if (!keepHost(cv.parentElement)) rmCv(cv); else trkCvs.add(cv); });
       qsa(`[${CV_A}]`).forEach((h) => { if (!keepHost(h) || !h.querySelector?.(CV_S)) ra(h, CV_A); });
@@ -385,7 +385,7 @@ const rimCore = (function (root) {
       return spIoI;
     };
     const scanSp = (rd) => {
-      const ps = gh(CS + 'bubble') === 'prism' ? Array.from(qsa('[data-user-message-bubble]')) : [], des = new Set(), rcs = new Map(), bus = busOf();
+      const ps = gh(CS + 'bubble') === 'prism' ? (getBubbles?.() ?? Array.from(qsa('[data-user-message-bubble]'))) : [], des = new Set(), rcs = new Map(), bus = busOf();
       if (isRimOn() && !isWB()) {
         for (let i = ps.length - 1; i >= 0 && des.size < 2; i--) {
           const e = ps[i];
@@ -422,7 +422,8 @@ const rimCore = (function (root) {
       if (bSig !== brSig) { brSig = bSig; rstBr(); }
       const sp = scanSp(aRd), ro = ensureRo(), prevM = new Map(), nextObs = new Set(), next = [], bSet = new Set(), bList = [];
       for (const e of pB) prevM.set(e.box, e);
-      for (const b of qsa(`[${PB}="1"]`)) if ((!spOn.has(b) || sp.des.has(b)) && !bSet.has(b)) { bSet.add(b); bList.push(b); }
+      const mainBox=getActiveBox?.();
+      for (const b of (mainBox?[mainBox]:qsa(`[${PB}="1"]`))) if ((!spOn.has(b) || sp.des.has(b)) && !bSet.has(b)) { bSet.add(b); bList.push(b); }
       for (const s of sp.des) if (!bSet.has(s)) { bSet.add(s); bList.push(s); }
       const trk = getTrk();
       let nextO = null;
@@ -467,7 +468,7 @@ const rimCore = (function (root) {
       if (dragOff()) { pD = true; return; }
       const amb = readAmb();
       if (rimOff() || amb <= 0.001) { gM(() => { prOrp(); clrAll(true); }); return; }
-      const now = typeof rafNow === 'number' && rafNow > 0 ? rafNow : pNow(), minGap = +(gGap?.() || 0) || 0;
+      const now = typeof rafNow === 'number' && rafNow > 0 ? rafNow : pNow(), minGap = +(gGap?.(now) || 0) || 0;
       if (minGap > 0 && drawAt > 0 && ptrIn() && now - drawAt < minGap - 1.2) { schedRaf(); return; }
       drawAt = now;
       const { x, y } = ptr, aRd = ptrIn(), bus = busOf(), hasRo = !!(boxRo || szOffs.size > 0), trk = getTrk();
@@ -560,7 +561,7 @@ const rimCore = (function (root) {
     const clrSb = () => { sbT = null; sbAt = 0; }, discObs = (o) => { if (o) T(() => o.disconnect()); return null; };
     const offOrHide = () => (isH() ? (hidRim(), 1) : !isRimOn() ? (gM(() => { prOrp(0); offRim(); }), 1) : 0);
     const invalidateMetrics = () => { rstD(1); rstBr(); readWpSpec(); if (!dead()) gM(() => { prOrp(); if (isH()) hidRim(); else if (!isRimOn()) offRim(); else wake(); }); };
-    const mountMissing = () => { let n = 0; for (const b of qsa(`[${PB}="1"]`)) if (!dis(b) && ga(b, CV_A) !== '1') { ensureCv(b); n = 1; } return n; };
+    const mountMissing = () => { let n = 0; const mainBox=getActiveBox?.(); for (const b of (mainBox?[mainBox,...spOn]:qsa(`[${PB}="1"]`))) if (!dis(b) && ga(b, CV_A) !== '1') { ensureCv(b); n = 1; } return n; };
     const mountNewBoxes = () => { rstD(1); if (!dead() && !offOrHide()) gM(() => { prOrp(0); mountMissing(); if (!isWB() && !dragOff() && (ptrIn() || hasLitRim())) { drawAt = 0; schedRaf(); } }); };
     const rescanNow = () => { rstD(1); clrSb(); readWpSpec(); if (!dead() && !offOrHide()) { const now = pNow(); rfBox(now, ptrIn()); rectAt = ptrIn() ? now : 0; wake(); } };
     const markDirty = (deferRaf) => { pD = true; rectAt = 0; clrSb(); rstBr(); rstP(); if (dead()) return; if (deferRaf && raf) { clrRaf(); schedRaf(); } syncSp(0); gM(() => { prOrp(0); if (!isRimOn()) return offRim(); if (!deferRaf && canDraw() && mountMissing()) { rectAt = drawAt = 0; schedRaf(); } }); };

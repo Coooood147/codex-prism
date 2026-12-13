@@ -774,3 +774,185 @@ test('an empty composer aligns the caret with the first line on either side of a
   assert.equal(await ed.textContent(),'');
   assert.ok(cancelled.x===0 && cancelled.y===3 && cancelled.h===14,JSON.stringify(cancelled));
 });
+
+const workSettings={language:'zh-CN',darkPalette:'warm',accent:'amber',reduceCodexMotion:true,motionLevel:'ultra',
+  mascot:{enabled:true,group:'solo',species:'dragon',taskReactions:false}};
+const hostPatch=(page,extra)=>page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({...workSettings,...extra}));
+async function taskStart(page) {
+  await page.evaluate(()=>{
+    const t=document.createElement('article');t.dataset.turnTranscript='';
+    t.innerHTML='<div data-live-response-surface><span data-activity-text-slot>正在编辑</span></div>';
+    document.querySelector('main').append(t);
+    const button=document.createElement('button');
+    button.setAttribute('aria-label','停止');document.querySelector('[data-composer-surface-variant]').append(button);
+  });
+}
+test('the island, a single perimeter sweep and workbench use live evidence and separate switches',async t=>{
+  const page=await fixture(t,workSettings);
+  await taskStart(page);
+  const island=page.locator('#codex-prism-task-island'),pet=page.locator('#codex-prism-mascot-host');
+  await page.waitForSelector('.cp-task-flow',{state:'attached',timeout:2200});
+  await page.waitForSelector('[data-workbench="editing"]',{state:'attached',timeout:2200});
+  assert.equal(await island.getAttribute('data-phase'),'editing');
+  assert.equal(await island.evaluate(n=>getComputedStyle(n).pointerEvents),'none');
+  assert.doesNotMatch(await island.innerText(),/文件|通过/);
+  assert.equal(await pet.getAttribute('data-task'),'idle');
+  await hostPatch(page,{taskFlow:false});
+  assert.equal(await page.locator('.cp-task-flow').count(),0);
+  await page.evaluate(()=>{
+    const t=document.querySelector('article');
+    t.dataset.testStatus='running';t.dataset.changedFileCount='3';
+  });
+  await page.waitForSelector('[data-workbench="testing"]',{timeout:1800});
+  assert.match(await island.innerText(),/3 个文件/);
+  await hostPatch(page,{taskIsland:false});
+  assert.equal(await island.count(),0);
+  assert.equal(await pet.getAttribute('data-workbench'),'testing');
+  await hostPatch(page,{petWorkbench:false});
+  assert.equal(await pet.getAttribute('data-workbench'),null);
+  assert.equal(await island.getAttribute('data-phase'),'testing');
+  await hostPatch(page,{});
+  await page.locator('article').evaluate(n=>n.dataset.approvalPending='true');
+  await page.waitForSelector('[data-workbench="approval"]',{timeout:1800});
+  await page.evaluate(()=>{
+    const t=document.querySelector('article');
+    t.dataset.approvalPending='false';t.dataset.testStatus='passed';t.dataset.turnStatus='completed';
+    document.querySelector('button[aria-label="停止"]').remove();
+  });
+  await page.waitForSelector('.cp-task-flow[data-finish=true]',{state:'attached',timeout:1800});
+  assert.equal(await island.getAttribute('data-phase'),'done');
+  assert.match(await island.innerText(),/测试通过/);
+  await page.waitForSelector('#codex-prism-task-island',{state:'detached',timeout:3600});
+  assert.equal(await page.locator('.cp-task-flow').count(),0);
+});
+test('manual stop and reduced motion never trigger a success sweep',async t=>{
+  const page=await fixture(t,workSettings);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await taskStart(page);
+  await page.waitForSelector('#codex-prism-task-island[data-still]',{timeout:1800});
+  assert.equal(await page.locator('.cp-task-flow,[data-workbench]').count(),0);
+  await page.evaluate(()=>{
+    const stop=document.querySelector('button[aria-label="停止"]');
+    stop.click();stop.remove();
+    document.querySelector('article').dataset.turnStatus='completed';
+  });
+  await page.waitForSelector('#codex-prism-task-island[data-phase="stopped"]',{timeout:1800});
+  assert.equal(await page.locator('.cp-task-flow').count(),0);
+});
+
+test('the dock persists all seven switches and previews stay local',async t=>{
+  const page=await fixture(t,workSettings);
+  await page.evaluate(()=>{
+    window.requests=[];window.__codexPrismHostCall=s=>window.requests.push(JSON.parse(s));
+    window.sends=0;document.querySelector('main').addEventListener('click',()=>window.sends++);
+  });
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=motion]').click({timeout:2400});
+  const controls=page.locator('[data-setting]');
+  assert.equal(await controls.count(),7);
+  for(const key of await controls.evaluateAll(list=>list.map(b=>b.dataset.setting))){
+    const control=page.locator('[data-setting="'+key+'"]');
+    await control.click({timeout:2000});
+    assert.equal(await control.getAttribute('aria-checked'),'false');
+    assert.deepEqual(await page.evaluate(()=>window.requests.at(-1)),{type:'patchConfig',patch:{[key]:false}});
+    await control.click({timeout:2000});
+    assert.equal(await control.getAttribute('aria-checked'),'true');
+  }
+  await page.locator('[data-activity=testing]').click();
+  await page.waitForSelector('#codex-prism-task-island[data-phase=testing]',{timeout:1800});
+  assert.match(await page.locator('#codex-prism-task-island').innerText(),/预览/);
+  assert.equal(await page.evaluate(()=>window.sends),0);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('.cp-task-flow,#codex-prism-task-island,#codex-prism-mascot-host').count(),0);
+});
+
+test('hidden windows release renderers, restore once and respect the opt-out',async t=>{
+  const page=await fixture(t,workSettings);
+  const hidden=flag=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },flag);
+  const list=['.cp-horizon','.cp-glass-light','#codex-prism-lens-defs','#codex-prism-mascot-host'];
+  const count=()=>page.evaluate(keys=>keys.map(k=>document.querySelectorAll(k).length),list);
+  await taskStart(page);await page.waitForSelector('#codex-prism-task-island',{timeout:2000});
+  for(let i=0;i<2;i++){
+    await hidden(true);assert.deepEqual(await count(),[0,0,0,0]);
+    assert.equal(await page.locator('.cp-prism-rim-cv,.cp-task-flow,#codex-prism-task-island').count(),0);
+    await hidden(false);assert.deepEqual(await count(),[1,1,1,1]);
+    assert.equal(await page.locator('#codex-prism-task-island').count(),1);
+    assert.equal(await page.locator('.cp-task-flow').count(),0);
+  }
+  await hostPatch(page,{deepSleep:false});
+  await hidden(true);assert.deepEqual(await count(),[1,1,1,1]);
+  await hidden(false);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  await hidden(true);await hidden(false);
+  assert.deepEqual(await count(),[0,0,0,0]);
+});
+
+test('long conversations bound bubble queries and keep native scroll height and selection',async t=>{
+  const page=await fixture(t,workSettings);
+  const rail=page.locator('[data-app-action-timeline-scroll]');
+  const height=await rail.evaluate(el=>{
+    el.style.cssText='height:100%;overflow:auto';
+    const rows=Array.from({length:160},(_,i)=>'<section data-turn-transcript style="height:220px"><div data-user-message-bubble>Turn '+i+'</div></section>');
+    el.insertAdjacentHTML('afterbegin',rows.join(''));
+    return el.scrollHeight;
+  });
+  await page.waitForSelector('[data-cp-distant]',{state:'attached',timeout:2200});
+  const visible=()=>page.locator('[data-turn-transcript]:not([data-cp-distant])').count();
+  const n=await visible();
+  assert.ok(n<16 && n>=4,String(n));
+  await page.evaluate(()=>{
+    const query=document.querySelectorAll;
+    window.fullBubbles=0;
+    document.querySelectorAll=function(selector){if(selector==='[data-user-message-bubble]')window.fullBubbles++;return query.call(this,selector)};
+  });
+  await rail.evaluate(el=>el.scrollTop=220*83);
+  await page.waitForFunction(()=>document.querySelectorAll('section')[0].hasAttribute('data-cp-distant') && !document.querySelectorAll('section')[83].hasAttribute('data-cp-distant'));
+  await page.mouse.move(600,160);
+  await page.waitForTimeout(310);
+  assert.ok(await visible()<16);
+  assert.equal(await page.evaluate(()=>window.fullBubbles),0);
+  assert.equal(await rail.evaluate(el=>el.scrollHeight),height);
+  assert.equal(await rail.evaluate(el=>el.scrollTop),220*83);
+  const selected=await rail.evaluate(el=>{
+    const selection=getSelection();selection.selectAllChildren(el.querySelector('section'));return selection.toString();
+  });
+  assert.equal(selected,'Turn 0');
+  await hostPatch(page,{longChat:false});
+  assert.equal(await visible(),160);
+  assert.equal(await rail.evaluate(el=>el.scrollHeight),height);
+});
+
+
+test('a new thread can replace the home editor during send and report activity without a stop button while awaiting approval',async t=>{
+  const page=await fixture(t,workSettings);
+  await page.locator('.ProseMirror').focus();
+  await page.keyboard.press('Enter');
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.replaceWith(box.cloneNode(true));
+  });
+  await taskStart(page);
+  await page.waitForSelector('.cp-task-flow',{state:'attached',timeout:1800});
+  const turn=page.locator('article');
+  await turn.evaluate(n=>{
+    n.insertAdjacentHTML('beforeend','<div data-turn-summary-slot aria-label="已修改 4 个文件"></div>');
+    n.querySelector('[data-activity-text-slot]').firstChild.data='正在测试';
+  });
+  await page.waitForSelector('[data-workbench=testing]',{timeout:1700});
+  assert.match(await page.locator('#codex-prism-task-island').innerText(),/4 个文件/);
+  await turn.evaluate(n=>n.querySelector('[data-activity-text-slot]').firstChild.data='Running command');
+  await page.waitForSelector('[data-workbench=running]',{timeout:1700});
+  await turn.evaluate(n=>{
+    n.dataset.approvalPending='true';
+    document.querySelector('button[aria-label="停止"]').remove();
+  });
+  await page.waitForSelector('[data-workbench=approval]',{timeout:1700});
+  await page.waitForTimeout(1260);
+  assert.equal(await page.locator('#codex-prism-task-island').getAttribute('data-phase'),'approval');
+  await turn.evaluate(n=>{n.dataset.approvalPending='false';n.dataset.turnStatus='failed';});
+  await page.waitForSelector('#codex-prism-task-island[data-phase=error]',{timeout:1800});
+  assert.equal(await page.locator('.cp-task-flow').count(),0);
+});

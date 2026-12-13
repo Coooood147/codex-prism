@@ -170,3 +170,51 @@ test('repeated daemon polls reuse only a matching runtime and settings snapshot'
   assert.ok(changed.script!==defaults.script && changed.script.includes('"performanceMode":true'));
   assert.equal(compileRuntimeBundle().script,defaults.script);
 });
+
+test('each rendering and feedback setting survives an independent restart',t=>{
+  const home=isolated(t);
+  const keys=['adaptiveFps','longChat','deepSleep','highRefresh','taskFlow','taskIsland','petWorkbench'];
+  updateConfigPatch({accent:'amber',mascot:{species:'dragon'},reduceCodexMotion:true},home);
+  for (const key of keys) {
+    assert.equal(readConfig(home)[key],true);
+    updateConfigPatch({[key]:false},home);
+    const cfg=readConfig(home);
+    assert.equal(cfg.accent,'amber');assert.equal(cfg.mascot.species,'dragon');
+    assert.equal(cfg.reduceCodexMotion,true);
+    for(const name of keys)assert.equal(cfg[name],name!==key);
+    updateConfigPatch({[key]:true},home);
+  }
+});
+
+test('display pacing tracks high refresh signals, sheds work under load and recovers',()=>{
+  const src=fs.readFileSync(new URL('../src/runtime/scheduling.js',import.meta.url),'utf8');
+  const config={adaptiveFps:true,highRefresh:true};
+  const pace=vm.runInNewContext(src+'\ncreateFramePacer()',{config,motion:()=> 'ultra'});
+  let now=0;
+  function frames(hz,n,slow=false){
+    for(let i=0;i<n;i++){
+      now+=1000/hz*(slow && i%3===0?3:1);
+      pace.gap(now);
+      pace.gap(now,'sky'); // Multiple callbacks in one display frame count once.
+    }
+  }
+  for(const rate of [60,90,120,144,165,240]){
+    pace.reset();frames(rate,75);
+    assert.equal(pace.stats().hz,rate);
+    assert.equal(pace.stats().tier,0);
+    assert.ok(pace.gap(now)<=1000/rate);
+    if(rate>=100)assert.ok(pace.gap(now,'sky')>1000/rate);
+  }
+  pace.reset();frames(144,60);frames(144,80,true);
+  assert.equal(pace.stats().tier,2);
+  assert.ok(pace.gap(now)>30);
+  config.adaptiveFps=false;
+  assert.ok(pace.gap(now)<7);
+  config.adaptiveFps=true;
+  frames(144,210);assert.equal(pace.stats().tier,0);
+  now+=5500;pace.gap(now);
+  assert.equal(pace.stats().tier,0);
+  config.highRefresh=false;
+  assert.ok(pace.gap(now)>16);
+  config.adaptiveFps=false;assert.equal(pace.gap(now),16);
+});

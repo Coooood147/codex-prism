@@ -223,6 +223,13 @@ const mascotRig = (function (G) {
     mouth: CLAWD_PARTS.mouth,
   };
   const PROPS = _A.p;
+  // Workbench props share the rig's pixel grid, mirroring and lighting.
+  PROPS.terminalA = F(['.vvvvvvv.','vZZZZZZZv','vZGZZZZZv','vZZGZEEZv','vZGZZZZZv','vZZZZZZZv','DbbbbbbbD','.CCCCCCC.'], -7, 1);
+  PROPS.terminalB = F(['.vvvvvvv.','vZZZZZZZv','vZGZZZZZv','vZZGZZZZv','vZGZZZZZv','vZZZZZZZv','DbbbbbbbD','.CCCCCCC.'], -7, 1);
+  PROPS.safetyGlasses = F(['.CCC....CCC.','CEAACCCCAEEC','CAZAC..CAZAC','.CCC....CCC.'],2,2);
+  PROPS.confirmSign = F(['.YYYYYYY.','YVVVVVVVY','YVVVZVVVY','YVVVZVVVY','YVVVZVVVY','YVVVVVVVY','YVVVZVVVY','YVVVVVVVY','.YYYYYYY.','....l....','....l....','....l....','....l....','....l....'], 12,-7);
+  PROPS.flaskA = F(['..EEE..','..bab..','..bab..','.baGab.','baGGGGb','bGGWGGb','.bbbbb.'], 13,2);
+  PROPS.flaskB = F(['..EEE..','..bGb..','..bab..','.baGab.','bGWGGGb','bGGGGGb','.bbbbb.'], 13,2);
   const SYMS = _A.s;
   const MINI_SPRITES = _A.m;
   const MINI_ANIM_FRAMES = _A.ma;
@@ -601,6 +608,9 @@ const mascotRig = (function (G) {
   const POSE_DSL_RAW =
     'flat:sh=w14,b=flat,e=flatEyes,l=~,C:L=flatLeft,C:R=flatRight,K:a=flat,K:w=~,K:t=curl|' +
     'dangle:sh=~,e=wide,l=dangle/flailA/dangle2/flailB~4,C:b=turnL/turnR~f,C:L=up,C:R=up,K:a=airplane,K:t=puff|' +
+    'taskDesk:l=crouch,1=terminalA/terminalB~c,2=keysL/keysR~f,C:L=front,C:R=write1/write2~f,K:a=stand/nod~f,K:w=write1/write2~f,K:t=sway/curl~f|' +
+    'taskLab:e=wide,1=safetyGlasses,2=flaskA/flaskB~c,K:a=stand,K:w=up,K:t=puff,C:R=up|' +
+    'taskPermit:1=confirmSign,e=open/half~14-,C:R=up,C:L=front,K:a=stand/nod~c,K:w=upR,K:t=sway|' +
     'taskKeys:l=crouch,1=keysL/keysR~f,C:b=stand/turnR~f,C:L=front,C:R=write1/write2~f,K:a=stand/nod~f,K:w=write1/write2~f,K:t=sway/curl~f|' +
     'taskOops:e=squint/half~c,l=tuck,1=holdHead,y=sweat,C:L=up,C:R=up,K:a=airplane,K:t=curl,K:w=up|' +
     'write:l=crouch,z=1,1=sheet,2=quill1/quill2~f,C:b=stand/turnR~f,C:R=write1/write2~f,K:a=stand/nod~f,K:w=write1/write2~f,K:t=sway/curl~f|' +
@@ -856,6 +866,7 @@ const mascotRig = (function (G) {
     let mouth = resolvePart(p.mouth, s.mouth);
     let eyes = resolvePart(p.eyes, s.eyes);
     let prop1 = resolvePart(PROPS, s.prop1);
+    if (poseKey === 'taskLab' && !isFelineRig) prop1 = shiftFrame(prop1,0,-1);
     let prop2 = resolvePart(PROPS, s.prop2);
     let extraSym = resolvePart(SYMS, s.extraSym) || (typeof s.extraSym === 'object' ? s.extraSym : null);
 
@@ -1443,6 +1454,7 @@ const mascotRig = (function (G) {
       return list.find((a) => a !== lead) || lead;
     };
     let streaming = !!options.streaming;
+    let workbench = options.workbench || '';
     let streamTier = Number(options.streamTier || 2);
     let hasError = !!options.hasError;
     let yieldMode = options.yieldMode || 'none';
@@ -2177,7 +2189,7 @@ const mascotRig = (function (G) {
       const clickedAwake = now < (actor.awakeUntil || 0);
       if (hasError && isWorker) return 'angry';
       if (streaming) {
-        if (isWorker) return 'taskKeys';
+        if (isWorker) return workbench==='testing' ? 'taskLab' : workbench==='approval' ? 'taskPermit' : workbench ? 'taskDesk' : 'taskKeys';
         if (clickedAwake) return actor.pose || 'idle';
         return actor.kind === 'cat' || actor.kind === 'whale' ? 'loaf' : 'sleep';
       }
@@ -4151,13 +4163,14 @@ const mascotRig = (function (G) {
     renderAllFrames();
     syncHeartbeat();
 
-    const stVec = () => [popoverRightWidth, camp, streaming, streamTier, hasError, yieldMode, leapOffsetY, miniPileEnabled, quadEnabled, orchestrator, reducedMotion, mascotSpec, leftReserveWidth, rightReserveWidth, winter];
+    const stVec = () => [popoverRightWidth, camp, streaming, streamTier, hasError, yieldMode, leapOffsetY, miniPileEnabled, quadEnabled, orchestrator, reducedMotion, mascotSpec, leftReserveWidth, rightReserveWidth, winter, workbench];
     return {
       setState(next = {}) {
         const prev = stVec();
         const { camp: c, streaming: st, streamTier: tr, hasError: er, yieldMode: ym, leapOffsetY: ly, popoverRightWidth: pw, leftReserveWidth: lw, rightReserveWidth: rw, orchestrator: or, reducedMotion: rm, mascot: ms, quadEnabled: qe, miniPileEnabled: mp, winter: wn } = next;
         if (c !== undefined) camp = normalizeCamp(c);
         if (st !== undefined) streaming = !!st;
+        if (next.workbench !== undefined) workbench = next.workbench;
         if (tr !== undefined) streamTier = Number(tr || 2);
         if (er !== undefined) hasError = !!er;
         if (ym !== undefined) yieldMode = ym || 'none';

@@ -28,7 +28,7 @@
 
     function syncVideoPlayback() {
       if (mediaEl?.tagName !== 'VIDEO') return;
-      if (!activeEnabled || (pauseOnBlur && (doc.hidden || !doc.hasFocus()))) {
+      if (!activeEnabled || (config.deepSleep && doc.hidden) || (pauseOnBlur && (doc.hidden || !doc.hasFocus()))) {
         try { mediaEl.pause(); } catch {}
       } else {
         try { Promise.resolve(mediaEl.play()).catch(() => {}); } catch {}

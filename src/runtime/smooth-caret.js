@@ -3,7 +3,7 @@
  * retains the real selection, composition text and IME candidate anchor. */
 function mountSmoothCaret() {
   let controller;
-  const enabled = () => config.smoothCaret && moving() && doc.hasFocus()
+  const enabled = () => config.smoothCaret && !(config.deepSleep && doc.hidden) && moving() && doc.hasFocus()
     && doc.activeElement?.matches(editorSel) && doc.activeElement.isContentEditable;
   function stop() {
     controller?.teardown();

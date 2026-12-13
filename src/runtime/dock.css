@@ -223,3 +223,8 @@ svg { flex:none; }
 }
 .task-previews { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 .task-previews .chip { padding-inline:4px; }
+
+.cp-motion-option {display:flex;align-items:center;justify-content:space-between;gap:14px;}
+.cp-motion-option strong {font-weight:550;font-size:13px;color:var(--ink-primary);}
+.cp-motion-option .hint {margin-top:3px;font-size:11.5px;line-height:1.45;}
+.cp-motion-option .switch {flex:none;}

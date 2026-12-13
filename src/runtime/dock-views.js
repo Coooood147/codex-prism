@@ -198,7 +198,21 @@ function wallpaperView(ui) {
       line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v})))),
   ];
 }
-function motionView() {
+function motionView(ui) {
+  function option(key,label,hint) {
+    const control=toggle(label,config[key],v=>patchConfig({[key]:v}));
+    control.dataset.setting=key;
+    return el('div','cp-motion-option',el('div','',el('strong','',label),note(hint)),control);
+  }
+  const previews=el('div','tricks task-previews');
+  for(const [kind,name] of [['editing',text('写代码','Coding')],['testing',text('测试','Tests')],['approval',text('待确认','Approval')]]) {
+    const b=button('chip',name,()=>{
+      if(!effects.preview(kind))ui.toast(text('打开对话后即可预览','Open a conversation to preview'));
+    },icon('play',12),name);
+    b.dataset.activity=kind;
+    b.disabled=!config.enabled || !(config.taskIsland || (moving() && (config.taskFlow || (config.petWorkbench && config.mascot.enabled))));
+    previews.append(b);
+  }
   const light=text('Prism 轻量模式','Lightweight Prism'), reduce=text('简化 Codex 动效','Reduce Codex motion');
   const caretTitle=text('平滑光标','Smooth caret'),liga=text('代码连字','Code ligatures');
   function font(key,label,sample) {
@@ -222,6 +236,17 @@ function motionView() {
       segments('motion',[['off',text('关闭','Off')],['reduced',text('轻微','Minimal')],['smooth',text('顺滑','Smooth')],['ultra',text('灵动','Ultra')]],config.motionLevel,v=>patchConfig({motionLevel:v}),'wide'),
       line(caretTitle,toggle(caretTitle,config.smoothCaret,v=>patchConfig({smoothCaret:v}))),
       !moving() && note(text('轻微、关闭或系统减少动态效果时，使用原生光标。','Minimal, Off and reduced motion use the native caret.'))),
+    card(heading(text('任务反馈','Task feedback'),icon('motion',16)),
+      option('taskFlow',text('任务流光','Task glow'),text('任务开始和完成时，流光沿输入框边缘掠过。','Trace the input edge at start and completion.')),
+      option('taskIsland',text('灵动岛','Task island'),text('显示进度、计时和可确认的文件数与测试结果。','Show activity, elapsed time and reported file and test data.')),
+      option('petWorkbench',text('桌宠工作台','Pet workbench'),text('让伙伴使用终端、戴护目镜或举起提示牌。','Give your companion a terminal, goggles or a sign.')),
+      !config.mascot.enabled && note(text('在「伙伴」中打开桌宠即可看到工作台。','Enable a companion in Pets to see its desk.')),
+      previews,note(text('只在本机预览，不会执行命令或发送消息。','Local previews never run commands or send messages.'))),
+    card(heading(text('渲染性能','Rendering'),icon('system',16)),
+      option('adaptiveFps',text('自适应帧率','Adaptive frame rate'),text('连续掉帧时减少特效绘制，流畅后逐级恢复。','Ease off visual effects under load, then recover gradually.')),
+      option('highRefresh',text('高刷新率适配','High refresh rate'),text('边光和玻璃跟随屏幕节奏，背景以较低频率刷新。','Sync pointer lighting to the display and draw backgrounds less often.')),
+      option('longChat',text('长对话优化','Long conversations'),text('从第 24 轮起，跳过远处消息的装饰效果。','After 24 turns, keep effects near the viewport and latest turn.')),
+      option('deepSleep',text('后台深度休眠','Deep sleep'),text('窗口隐藏时释放特效画布并暂停视频壁纸。','Release effects and pause video when the window is hidden.'))),
     card(heading(text('性能','Performance')),
       line(light,toggle(light,config.performanceMode,v=>patchConfig({performanceMode:v}))),
       note(text('保留主题、光标和伙伴。使用静态光晕，暂停折射、动态边光和字符波纹。','Keep the theme, caret and pets. Use static lighting and pause refraction, moving rims and ripples.')),

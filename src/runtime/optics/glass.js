@@ -31,7 +31,7 @@ function lensMap(w,h,radius) {
   return uri;
 }
 
-function mountLiquidGlass() {
+function mountLiquidGlass(pacer) {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
   const maps=new Map();
@@ -121,9 +121,12 @@ function mountLiquidGlass() {
     }
     if (displacement) setAttr(displacement,'scale',(power*22).toFixed(2));
   }
-  function paint() {
+  let paintedAt=0;
+  function paint(now) {
     frame=0;
     if (!pointer || !specular || !box?.isConnected) return;
+    if (now-paintedAt<pacer.gap(now)) {frame=requestAnimationFrame(paint);return;}
+    paintedAt=now;
     const r=box.getBoundingClientRect();
     const x=pointer.x-r.x, y=pointer.y-r.y;
     const gap=Math.hypot(Math.max(-x,0,x-r.width),Math.max(-y,0,y-r.height));
