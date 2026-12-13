@@ -185,8 +185,132 @@ test('continuous typing animates horizontally and stays aligned after a multilin
     const r=document.querySelector('[data-codex-prism-caret-visible]').getBoundingClientRect();
     const line=getSelection().getRangeAt(0).getBoundingClientRect();
     const parent=document.querySelector('[data-composer-input-layout]');
-    return {dy:Math.abs(r.y-line.y),dx:Math.abs(r.x-line.x),scroll:parent.scrollTop};
+    return {dy:Math.abs((r.y+r.height/2)-(line.y+line.height/2)),dx:Math.abs(r.x-line.x),scroll:parent.scrollTop};
   });
   assert.ok(pos.scroll>0);
   assert.ok(pos.dx<1.5 && pos.dy<1.5,JSON.stringify(pos));
+});
+
+test('14px editor keeps a compact caret even next to a tall placeholder and attachments',async t=>{
+  const page=await editor(t);
+  const size=()=>page.evaluate(()=>{
+    const ed=document.querySelector('.ProseMirror');
+    const mark=document.querySelector('[data-codex-prism-caret-visible]');
+    const r=mark?.getBoundingClientRect();
+    return [r?.height,r?.width,r?.top-ed.getBoundingClientRect().top];
+  });
+  await page.evaluate(()=>{
+    const ed=document.querySelector('.ProseMirror');
+    const attachment=document.createElement('div');
+    attachment.style.height='132px';
+    ed.closest('[data-composer-surface-variant]').prepend(attachment);
+    ed.innerHTML='<p><span style="font:30px/40px system-ui"><br></span></p>';
+    getSelection().collapse(ed.firstChild.firstChild,0);
+    ed.dispatchEvent(new InputEvent('input',{bubbles:true}));
+  });
+  await caret(page);
+  await page.waitForTimeout(170);
+  const [h,w,top]=await size();
+  assert.ok(h>=13 && h<=15 && w<=1.6 && top>=0 && top+h<=21,JSON.stringify({h,w,top}));
+  await page.evaluate(()=>{
+    const ed=document.querySelector('.ProseMirror');
+    ed.innerHTML='<p><br></p>';
+    getSelection().collapse(ed.firstChild,0);
+  });
+  const ime=await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'ni',selectionStart:2,selectionEnd:2});
+  await caret(page);
+  const [height,width,y]=await size();
+  assert.ok(height<=15 && width<=1.6 && y+height<=20);
+});
+
+test('wallpaper sample drives the host and dock, respects overrides and clears stale color',async t=>{
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
+  const palette=()=>page.evaluate(()=>{
+    const root=document.documentElement;
+    const dock=document.getElementById('codex-prism-dock-host');
+    return [root.dataset.codexPrismTint || '',getComputedStyle(root).getPropertyValue('--cp-tint').trim(),
+      getComputedStyle(dock).getPropertyValue('--accent').trim(),root.style.getPropertyValue('--codex-prism-tone-1')];
+  });
+  const ready=()=>page.waitForSelector('html[data-codex-prism-tint="1"]',{timeout:3600});
+  await ready();
+  const cold=await palette();
+  assert.equal(cold[1],cold[2]);
+  assert.equal(cold[1],cold[3]);
+  const change=cfg=>page.evaluate(c=>window.__codexPrismApplyHostState(c,false),normalizeConfig({mascot:{enabled:false},...cfg}));
+  const wallpaper={enabled:true,scene:'ember'};
+  await change({wallpaper});
+  await ready();
+  assert.notEqual((await palette())[1],cold[1]);
+  await change({wallpaper,accent:'iris'});
+  assert.equal((await palette())[0],'');
+  await change({wallpaper,autoTint:false});
+  assert.equal((await palette())[3],'');
+  await change({});
+  assert.equal((await palette())[3],'');
+});
+
+test('glass follows the pointer, resizes with attachments and releases its filter',async t=>{
+  const page=await fixture(t,{intensity:0});
+  const box=page.locator('[data-composer-surface-variant]');
+  const r=await box.boundingBox();
+  const map=()=>page.locator('#codex-prism-lens feImage').getAttribute('href');
+  assert.equal(await box.getAttribute('data-cp-glass'),'lens');
+  const initial=await map();
+  assert.ok(initial.startsWith('data:image/png;base64,'));
+  await page.mouse.move(r.x+100,r.y+40);
+  await page.waitForFunction(()=>document.querySelector('.cp-glass-light').style.getPropertyValue('--cp-hot')==='1.00');
+  assert.equal(await page.locator('.ProseMirror .cp-glass-light').count(),0);
+  await box.evaluate(el=>el.style.minHeight='230px');
+  await page.waitForFunction(src=>document.querySelector('#codex-prism-lens feImage').getAttribute('href')!==src,initial);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(()=>!document.querySelector('.cp-glass-light').style.getPropertyValue('--cp-hot'));
+  await box.evaluate(el=>{
+    const copy=el.cloneNode(true);
+    copy.hidden=true;
+    el.parentElement.append(copy);
+  });
+  await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({liquidGlass:false,mascot:{enabled:false}}));
+  assert.equal(await page.locator('#codex-prism-lens-defs,.cp-glass-light,[data-cp-glass]').count(),0);
+});
+
+test('task reactions follow the current turn, not history or manual stop',async t=>{
+  const page=await fixture(t,{intensity:0,mascot:{enabled:true,group:'solo',species:'dragon'}});
+  const phase=value=>page.waitForSelector('#codex-prism-mascot-host[data-task="'+value+'"]',{state:'attached',timeout:2600});
+  const begin=()=>page.evaluate(()=>{
+    const turn=document.createElement('div');
+    turn.setAttribute('data-turn-transcript','');
+    turn.innerHTML='<div data-live-response-surface></div>';
+    document.querySelector('main').append(turn);
+    const stop=document.createElement('button');
+    stop.setAttribute('aria-label','停止');
+    document.querySelector('[data-composer-surface-variant]').append(stop);
+  });
+  const finish=value=>page.evaluate(status=>{
+    const last=[...document.querySelectorAll('[data-turn-transcript]')].at(-1);
+    const stop=document.querySelector('button[aria-label="停止"]');
+    if (status==='cancel') stop.click();
+    if (status==='error') last.setAttribute('data-turn-error','true');
+    if (status==='done' || status==='cancel') last.firstChild.setAttribute('data-final-response','true');
+    stop.remove();
+  },value);
+  await page.evaluate(()=>{
+    const prev=document.createElement('div');
+    prev.dataset.turnTranscript='';
+    prev.setAttribute('data-turn-error','true');
+    document.querySelector('main').append(prev);
+  });
+  await phase('idle');
+  for(const [event,expect] of [['done','done'],['error','error'],['cancel','stopped']]){
+    await begin();await phase('working');await finish(event);await phase(expect);
+  }
+  await begin();await phase('working');
+  await finish('unknown');
+  await phase('idle');
+  await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({mascot:{taskReactions:false}}));
+  await begin();
+  await page.waitForTimeout(250);
+  await phase('idle');
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[id^=codex-prism-],.cp-glass-light').count(),0);
 });

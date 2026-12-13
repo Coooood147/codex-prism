@@ -7,8 +7,10 @@ function mountConversation() {
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0;
   const host = doc.getElementById('root');
+  const glass = mountLiquidGlass();
+  const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
-  const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface]';
+  const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
   const active = new Set();
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
@@ -112,6 +114,7 @@ function mountConversation() {
     const lift = streaming ? .16 : focused ? .12 : 0;
     sky?.draw(now, {
       dark, still, conv: !home, ambientIntensity: intensity, spectrum: spectrumKey,
+      wpPalette: colors.colors, wpPaletteKey: colors.colors?.join(''),
       reach: (home ? .8 : .64) + lift, strength: (home ? .96 : .69) + lift,
       prism: .42 + lift, surge: finishAt ? complete*.58 : 0, speed: streaming ? 1.45 : .85,
     });
@@ -133,7 +136,7 @@ function mountConversation() {
   function onPointer(ev) {
     if (!moving() || !pane || !config.enabled) return;
     const press = ev.type === 'pointerdown';
-    if (!press) rim?.onPointerMove(ev);
+    if (!press) { rim?.onPointerMove(ev); glass.move(ev); }
     if (!pane.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
     if (press && home) mascot.notify('ripple', { x: ev.clientX - composer.getBoundingClientRect().left });
     if (!glyphs) return;
@@ -164,20 +167,19 @@ function mountConversation() {
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
-    const running = !!composer?.querySelector('button:is([aria-label^="停止"],[aria-label^="中断"],[aria-label^="Stop" i],[aria-label^="Interrupt" i]), [data-stop-response]');
+    const {busy:running,phase} = tasks.read(composer,pane);
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
     streaming = running;
     focused = !!composer?.contains(doc.activeElement);
-    mascot.apply(composer, streaming);
+    mascot.apply(composer, phase);
+    glass.apply(composer);
     syncRim();
     syncSky();
     if (start) {
-      mascot.notify('send');
       glyphs?.triggerLiftoffBurst();
       wake(1420);
     } else if (finished) {
-      mascot.notify('streamDone');
       finishAt = performance.now();
       wake(1320);
     }
@@ -194,7 +196,8 @@ function mountConversation() {
         if (change.attributeName !== 'aria-label' || composer?.contains(change.target)) scheduleScan();
         continue;
       }
-      if (composer && !composer.isConnected) scheduleScan();
+      if (composer && (!composer.isConnected || (composer.contains(change.target) &&
+          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl) || node.querySelector(stopControl)))))) scheduleScan();
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor) || (composer?.contains(el) && el.matches('button'))) scheduleScan();
@@ -206,7 +209,7 @@ function mountConversation() {
       }
     }
   });
-  observer.observe(host, { childList:true, subtree:true, attributes:true, attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement'] });
+  observer.observe(host, { childList:true, subtree:true, attributes:true, attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status','data-final-response','data-turn-error','data-response-error'] });
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
     onPointer(ev);
@@ -227,11 +230,12 @@ function mountConversation() {
   });
   return {
     apply() { cancelAnimationFrame(rescanId); scan(); },
+    tintChanged() { rim?.refreshWpSpec(); sky?.invalidate(); glyphs?.invalidate(); wake(280); },
     destroy() {
       cancelAnimationFrame(rescanId);
       resize.disconnect(); observer.disconnect();
       for (const anim of active) anim.cancel();
-      releaseRim(); releaseSky();
+      tasks.destroy(); glass.destroy(); releaseRim(); releaseSky();
     },
   };
 }

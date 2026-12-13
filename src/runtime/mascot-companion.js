@@ -2,9 +2,12 @@
  * The stage is a sibling of the clipped editor, never part of its editable DOM. */
 function mountMascotCompanion() {
   let stage, anchor, rig, sleepOnIdle, habitat, lastType = 0;
+  let previewTimer, preview, live='idle';
   const species = { cat: 'k', clawd: 'c', whale: 'w', dragon: 'd' };
   const camps = { cat: 'gemini', clawd: 'claude', whale: 'deepseek', dragon: 'gpt' };
   function release() {
+    clearTimeout(previewTimer);
+    preview=null; live='idle';
     rig?.dispose();
     stage?.remove();
     anchor?.removeAttribute('data-cp-stage-parent');
@@ -22,7 +25,30 @@ function mountMascotCompanion() {
     }
     return offset ? offset + 36 : 0;
   }
-  function apply(composer, streaming) {
+  function react(phase, demo=false) {
+    const before=stage.dataset.task;
+    stage.dataset.task=phase;
+    if (phase==='working' && !demo && before==='idle') notify('send');
+    if (phase==='done') notify('task-finish',{preview:demo});
+    if (phase==='error') notify('task-error');
+    if (phase==='stopped') notify('task-stop');
+  }
+  function previewTask(phase) {
+    if (!rig || !moving() || !config.mascot.taskReactions) return false;
+    clearTimeout(previewTimer);
+    preview=phase;
+    rig.setState({streaming:phase==='working',streamTier:3});
+    notify('activity');
+    react(phase,true);
+    previewTimer=setTimeout(()=>{
+      preview=null;
+      if(!rig) return;
+      rig.setState({streaming:live==='working'});
+      stage.dataset.task=live;
+    },2600);
+    return true;
+  }
+  function apply(composer, task) {
     const pet = config.mascot;
     const target = composer?.parentElement;
     if (!config.enabled || !pet.enabled || !target) return release();
@@ -36,6 +62,11 @@ function mountMascotCompanion() {
       if (getComputedStyle(anchor).position === 'static') anchor.setAttribute('data-cp-stage-parent', '');
       anchor.append(stage);
     }
+    const nextTask=moving() && pet.taskReactions ? task : 'idle';
+    if (live!==nextTask || !moving() || !pet.taskReactions) {
+      clearTimeout(previewTimer); preview=null;
+    }
+    live=nextTask;
     stage.dataset.size = pet.size;
     const roster = { [species[pet.species]]: 1, minis: pet.minis };
     if (pet.group === 'pair') roster[pet.species === 'clawd' ? 'k' : 'c'] = 1;
@@ -43,10 +74,11 @@ function mountMascotCompanion() {
     const state = {
       mascot: mascotRig.encodeMascotSpec(roster), camp: camps[pet.species],
       reducedMotion: !moving(), winter: pet.winter, rightReserveWidth: 55, popoverRightWidth:avoidDock(),
-      leftReserveWidth: 8, sleepOnIdle, streaming: moving() && streaming,
+      leftReserveWidth: 8, sleepOnIdle, streaming: (preview||live)==='working', streamTier:3,
     };
     if (!rig) rig = mascotRig.mountDualMascotStage(stage, state);
     else rig.setState(state);
+    if (!preview && stage.dataset.task!==live) react(live);
     const next = [pet.habitat, mode(), spectrum()].join(',');
     if (habitat !== next) {
       rig.setHabitatPreview(pet.habitat);
@@ -89,7 +121,7 @@ function mountMascotCompanion() {
     if (ev.target.closest?.('[data-selected-reasoning-effort]')) notify('model-shift');
   }, { capture:true });
   return {
-    apply, notify, avoidDock, destroy: release,
+    apply, notify, avoidDock, previewTask, destroy: release,
     light: rim => rig?.setRimLight(rim),
     play(kind) {
       if (!rig) return false;

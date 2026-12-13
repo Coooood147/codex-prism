@@ -113,3 +113,37 @@ test('the local rig, gallery, and motion presets stay in sync with desktop setti
   const scenes=fs.readFileSync(new URL('../src/runtime/scenes.js',import.meta.url),'utf8');
   assert.deepEqual([...vm.runInContext(scenes+'\nObject.keys(landscapePalettes)',context)],SCENES);
 });
+
+test('existing setups pick up glass, wallpaper colors and task reactions with independent opt-outs',()=>{
+  const older=normalizeConfig({accent:'iris',mascot:{species:'dragon',group:'solo'}});
+  assert.equal(older.accent,'iris');
+  assert.equal(older.mascot.group,'solo');
+  assert.equal(older.autoTint && older.liquidGlass && older.mascot.taskReactions,true);
+  const off=normalizeConfig({autoTint:false,liquidGlass:false,glassStrength:200,mascot:{taskReactions:false}});
+  assert.deepEqual([off.autoTint,off.liquidGlass,off.mascot.taskReactions,off.glassStrength],[false,false,false,100]);
+  assert.equal(normalizeConfig({glassStrength:-8}).glassStrength,0);
+});
+
+test('wallpaper colors handle transparent, neutral, cold and warm media at both contrasts',()=>{
+  const src=fs.readFileSync(new URL('../src/runtime/optics/color.js',import.meta.url),'utf8');
+  const palette=vm.runInNewContext(src+'\nderiveWallpaperPalette');
+  const channels=hex=>hex.slice(1).match(/../g).map(x=>parseInt(x,16));
+  const lum=hex=>channels(hex).reduce((v,n,i)=>{
+    const s=n/255;
+    return v+[.2126,.7152,.0722][i]*(s<=.04045?s/12.92:((s+.055)/1.055)**2.4);
+  },0);
+  for(const light of [true,false]) {
+    for(const sample of [[],[0,0,0,0],[230,230,230,255],[11,255,90,255],[255,100,20,255],[70,35,240,255]]){
+      const tones=palette(sample,light);
+      assert.equal(tones.length,4);
+      for(const v of tones) assert.match(v,/^#[a-f0-9]{6}$/);
+      for(const v of tones.slice(1,3)) {
+        const y=lum(v), bg=lum(light?'#f4f7fb':'#18191e');
+        assert.ok((Math.max(y,bg)+.05)/(Math.min(y,bg)+.05)>4.5);
+      }
+    }
+    const [r,,b]=channels(palette([20,120,220,255],light)[1]);
+    assert.ok(b>r);
+    assert.deepEqual(palette([10,120,240,0,220,100,20,255],light),palette([220,100,20,255],light));
+  }
+});

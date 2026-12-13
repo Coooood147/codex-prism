@@ -204,6 +204,8 @@ function mountPrismDock() {
     host.dataset.lightPaper=config.lightPreset;
     host.dataset.darkTone=config.darkPalette;
     host.dataset.accent=config.accent;
+    setAttr(host,'data-tinted',colors.colors?'1':null);
+    setAttr(host,'data-glass',config.liquidGlass && config.glassStrength>0?'1':null);
     host.dataset.motion=motion();
     handle.setAttribute('aria-label',text('面板宽度','Resize dock'));
     rail.setAttribute('aria-label',text('设置分类','Settings tabs'));

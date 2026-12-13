@@ -18,7 +18,7 @@ function mountSmoothCaret() {
     // Re-read its geometry on the next frame, once the browser updates the range.
     if (typing) controller.invalidateSelection();
     if (refresh) controller.bumpMetricsEpoch();
-    controller.queue(typing, false, refresh);
+    controller.queue(typing, false, refresh, typing);
   }
   listen(doc, 'selectionchange', () => { if (controller || enabled()) queue(); });
   listen(doc, 'focusin', () => queue(false, true));

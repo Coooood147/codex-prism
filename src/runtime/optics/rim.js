@@ -60,11 +60,11 @@ const rimCore = (function (root) {
     };
     const gh = (k) => ga(getHtml(), k), wpOn = () => gh(WA) === '1' && gh(WA + '-hole') !== '1';
     const okC = (a) => a && a.every((v) => /^(?:#[\da-f]{3,8}|rgba?\()/i.test(v));
-    const rdSp = (s) => s?.getPropertyValue ? [0,1,2,3].map((i) => (s.getPropertyValue('--ag-wp-glow-' + i) || s.getPropertyValue('--ag-wp-prism-' + i) || '').trim()) : 0;
+    const rdSp = (s) => s?.getPropertyValue ? [0,1,2,3].map(i => s.getPropertyValue('--codex-prism-tone-' + i).trim()) : 0;
     const readWpSpec = (ev, noGcs) => {
       const h = getHtml();
       let next = null, sig = '';
-      if (h && wpOn() && ga(h, 'data-ag-wp-tint') === '1') {
+      if (h && wpOn() && ga(h, 'data-codex-prism-tint') === '1') {
         const dt = ev?.detail;
         let sp = dt && [0,1,2,3].map((i) => String(dt['glow' + i] || dt['sp' + i] || dt['prism' + i] || '').trim());
         if (!okC(sp)) sp = rdSp(h.style);

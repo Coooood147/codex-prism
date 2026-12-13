@@ -118,11 +118,21 @@ function appearanceView() {
     b.title=label; b.dataset.tone=key;
     tone.append(b);
   }
+  const autoLabel=text('壁纸智能取色','Wallpaper colors');
+  const glassLabel=text('液态玻璃','Liquid glass');
+  const autoOn=config.autoTint && config.accent==='follow';
+  const tintStrip=el('div','tint-strip',...Array.from({length:4},()=>el('i')));
+  tintStrip.setAttribute('aria-hidden','true');
   const nativeLabel=text('原生配色','Native colors');
   const bubble=text('气泡材质','Message style'), corner=text('圆角','Corners'), glow=text('环境光','Ambient light');
   return [
     el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()})))),themes),
-    card(line(text('强调色','Accent'),tone),
+    card(line(el('span','tint-label',autoLabel,tintStrip),
+          toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}))),
+      autoOn && !config.wallpaper.enabled && note(text('打开壁纸后，强调色会随画面变化。','Enable a wallpaper to sample its colors.')),
+      line(text('强调色','Accent'),tone),
+      line(glassLabel,toggle(glassLabel,config.liquidGlass,on=>patchConfig({liquidGlass:on}))),
+      config.liquidGlass && slider(text('折射强度','Refraction'),'glassStrength',100),
       line(bubble,segments(bubble,[['prism',text('棱镜','Prism')],['aura',text('柔雾','Mist')],['classic',text('经典','Classic')]],config.bubbleStyle,v=>patchConfig({bubbleStyle:v}))),
       line(corner,segments(corner,[['sharp',text('利落','Crisp')],['balanced',text('均衡','Balanced')],['soft',text('圆润','Soft')]],config.cornerStyle,v=>patchConfig({cornerStyle:v})))),
     card(line(glow,toggle(glow,config.ambientGlow,v=>patchConfig({ambientGlow:v}))),slider(text('光效强度','Intensity'),'intensity',100),
@@ -245,6 +255,16 @@ function mascotView(ui) {
   }
   const modeTitle = text('出场阵容','Group'),sizeTitle=text('尺寸','Size'),tiny=text('迷你蟹','Mini crabs');
   const winter=text('冬装与打字落雪','Winter outfit and snow'),sleep=text('空闲时打盹','Nap when idle');
+  const taskLabel=text('任务联动','Task reactions');
+  const taskButtons=el('div','tricks task-previews');
+  for(const [phase,label] of [['working',text('敲键盘','Typing')],['done',text('庆祝','Cheer')],['error',text('抱头','Oops')]]) {
+    const preview=button('chip',label,()=>{
+      if (!mascot.previewTask(phase)) ui.toast(text('请先打开带输入框的对话','Open a conversation to preview'));
+    },icon('play',12),label);
+    preview.dataset.previewTask=phase;
+    preview.disabled=!config.enabled || !pet.enabled || !moving() || !pet.taskReactions;
+    taskButtons.append(preview);
+  }
   const actions = el('div','tricks');
   for (const [k,l] of [['poke',text('摸摸','Pet')],['feedDonut',text('甜甜圈','Donut')],['feedCoffee',text('咖啡','Coffee')],
       ['stack',text('叠叠乐','Stack')],['toss',text('抛高高','Toss')],['theater',text('小剧场','Duet')],
@@ -263,6 +283,8 @@ function mascotView(ui) {
       line(sizeTitle,segments(sizeTitle,[['sm',text('小巧','Small')],['md',text('标准','Regular')]],pet.size,v=>update({size:v}))),
       line(tiny,toggle(tiny,pet.minis,v=>update({minis:v}))),
       line(winter,toggle(winter,pet.winter,v=>update({winter:v}))),line(sleep,toggle(sleep,pet.sleepOnIdle,v=>update({sleepOnIdle:v})))),
+    card(heading(taskLabel,toggle(taskLabel,pet.taskReactions,v=>update({taskReactions:v}))),
+      taskButtons,note(text('点击预览动作。手动停止时，伙伴会点头收工。','Preview a reaction. Stopping a reply gets a nod.'))),
     card(heading(text('互动','Play')),actions,
       note(!moving()?text('顺滑或灵动模式下可以互动。','Select Smooth or Ultra to play.'):text('拖动伙伴可以换位置，长按可以抚摸。','Drag a companion to move it. Hold to pet it.'))),
     card(heading(text('桌面摆件','Desk ornaments')),

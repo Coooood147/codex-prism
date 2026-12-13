@@ -66,6 +66,7 @@ const caretCore = (function (G) {
         if (!e) continue;
         add(T(() => e.closest?.('[data-app-shell-main-surface]')));
         add(T(() => e.closest?.('[data-app-shell-active-page]')));
+        add(T(() => e.closest?.('[data-composer-surface-variant]')));
         add(e.parentElement);
       }
       return out;
@@ -201,21 +202,25 @@ const caretCore = (function (G) {
         const value = parseFloat(cs?.[k]);
         return Number.isFinite(value) ? value : d;
       };
-      const fs = pf('fontSize', 14), gh = M.max(16, M.min(24, M.round(fs * 1.28)));
-      const dh = M.max(16, M.min(28, pf('lineHeight', fs * 1.5)));
-      rec = [pf('paddingLeft', 8), gh, pf('paddingTop', 8) + M.max(0, M.round((dh - gh) / 2)), mE, pf('paddingRight', 0)];
+      const fs = pf('fontSize', 14), dh = pf('lineHeight', fs * 1.5);
+      const gh = M.max(8, M.min(fs, dh * .82));
+      rec = [pf('paddingLeft', 8), gh, pf('paddingTop', 0) + M.max(0, (dh - gh) / 2), mE, pf('paddingRight', 0), dh];
       mC.set(ed, rec);
       return rec;
     }
 
     function mBox(doc, ed, ref, hasSel, range, isCol, hR, hCW, hCL, eG) {
-      const edR = eG ? eG.r : rectOf(ed), [padL, gh, emptyTop, , padR] = getMetrics(ed, ref), NO_BOX = { collapsed: false };
+      const edR = eG ? eG.r : rectOf(ed), [padL, gh, emptyTop, , padR, lineHeight] = getMetrics(ed, ref), NO_BOX = { collapsed: false };
       const edCW = eG ? eG.cw : (ed.clientWidth || 0), edCH = eG ? eG.ch : (ed.clientHeight || 0), edSH = eG ? eG.sh : (ed.scrollHeight || 0);
       const l0 = edR?.left ?? 0, rEd = edR ? l0 + (edCW || edR.width || edR.right - l0 || 0) : 0;
       const h0 = hR?.left ?? l0, hL = h0 + (hCL || 0), hW = hCW || hR?.width || (hR ? hR.right - h0 : 0);
       const rH = (hR || hCW > 0) && hW > 4 ? (hCW ? hL + hCW : h0 + hW) : 0;
       const r0 = rEd > 0 && rH > 0 ? M.min(rEd, rH) : rEd || rH, lB = hR && hW > 4 ? M.max(l0, hL) : l0;
       const mkB = (left, top, height) => {
+        // A DOM range or <br> can span the 40px placeholder or inline media.
+        // Centre one font-sized stem in the first line, never in the full box.
+        top += M.max(0, (M.min(height || gh, lineHeight) - gh) / 2);
+        height = gh;
         if (edSH > edCH + 2 && edR.height > 0 && (top < edR.top - 4 || top + height > edR.bottom + 6)) return NO_BOX;
         if (r0 > lB + 4) left = M.max(lB, M.min(left, r0 - padR - 2));
         return { collapsed: true, left, top, height };
@@ -428,7 +433,7 @@ const caretCore = (function (G) {
           if (!foc || !ms?.collapsed || !hR) { rmAttr(ctN, A_VIS); rmAttr(ed, A_CARET); continue; }
           const x = snapDevicePx(ms.left - hR.left - cl + sl, dpr);
           const y = snapDevicePx(ms.top - hR.top - ct + st, dpr);
-          const h = M.max(15, snapDevicePx(ms.height || 18, dpr));
+          const h = snapDevicePx(ms.height, dpr);
           const pv = pS.get(ctN), cs = ctN.style, tr = `translate3d(${x}px, ${y}px, 0)`, hs = `${h}px`;
           const mv = !pv || pv[0] !== x || pv[1] !== y;
           // Snap across lines, mouse jumps and large deletions. Animating this

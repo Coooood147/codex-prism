@@ -1,5 +1,5 @@
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 */
-let config = initial, disposed = false, dock, effects, mascot, caret, paper, styleEl;
+let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, styleEl;
 let thumbs = Object.create(null);
 const lifetime = new AbortController();
 const reducedQuery = win.matchMedia('(prefers-reduced-motion: reduce)');
@@ -51,6 +51,7 @@ function applyAll(refreshDock = true) {
   styleVar('intensity', config.intensity / 100);
   styleVar('spring', moving() ? springLinear(motion() === 'ultra' ? 'default' : 'snappy').easing : 'ease-out');
   paper.apply(config);
+  colors.apply(paper.media);
   caret.apply();
   effects.apply();
   if (refreshDock) dock.apply();
@@ -60,7 +61,7 @@ function dispose() {
   if (disposed) return;
   disposed = true;
   lifetime.abort();
-  for (const object of [dock, effects, mascot, caret, paper]) {
+  for (const object of [dock, effects, mascot, caret, colors, paper]) {
     try { object?.destroy(); } catch (error) { console.warn('Prism cleanup', error.name); }
   }
   styleEl?.remove();
@@ -84,6 +85,7 @@ function boot() {
     styleEl.textContent = STYLE_CSS;
     doc.head.append(styleEl);
     paper = mountWallpaperEngine({ doc, win });
+    colors = mountWallpaperColors();
     caret = mountSmoothCaret();
     mascot = mountMascotCompanion();
     effects = mountConversation();

@@ -259,6 +259,7 @@
     return {
       apply,
       setMediaBlob,
+      get media(){return activeEnabled ? mediaEl : null;},
       getPreviewUrl,
       getKind,
       uploadMediaFile,

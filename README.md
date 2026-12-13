@@ -43,6 +43,15 @@ Imported copies and thumbnails stay under `%USERPROFILE%\.codex-prism\wallpapers
 
 ---
 
+## Wallpaper colors, glass and task reactions
+
+- Enable **Look → Wallpaper colors** and choose a wallpaper in **Gallery**. The caret, composer rim, message bubbles and dock use its colors. Manual accents take priority. Turning sampling back on selects Theme. The theme supplies the accent when the wallpaper is off.
+- **Look → Liquid glass** adjusts optical refraction along the composer edge. Pointer highlights respect reduced motion. Reduced transparency disables the glass layer.
+- **Pets → Task reactions** previews typing, cheering and a worried pose without sending a message. Smooth and Ultra react to the current turn. Only confirmed final responses trigger a celebration. Stopping gets a nod, recognized errors get a worried pose and unknown outcomes return to idle.
+- The smooth caret follows the editor font size. A 14px font uses a roughly 14px by 1.5px caret even beside attachments or tall placeholders.
+
+Color sampling uses a local 40 × 28 thumbnail or one decoded video frame. The resulting palette stays in renderer memory. Task reactions read control and status attributes without parsing message bodies.
+
 ## Quick Start (Windows, Node.js >= 22)
 
 Installation and normal use require no third-party `npm` dependencies. If you have the source archive, extract it, open PowerShell in the `codex-prism` folder containing `package.json`, and start at step 1.
@@ -97,7 +106,7 @@ npm install --no-save --package-lock=false playwright-core@1.66.0
 npm run test:renderer
 ```
 
-The suite compares rendered pixels in the sidebar and transcript with and without wallpaper, checks the composer footer at two window widths, and simulates Chinese composition, selection, line breaks and scrolling.
+The suite compares rendered pixels in the sidebar and transcript with and without wallpaper, checks the composer footer at two window widths, simulates Chinese composition, selection, line breaks and scrolling, and checks attachments, palette changes, glass and task reactions.
 
 ---
 
