@@ -52,6 +52,12 @@ Imported copies and thumbnails stay under `%USERPROFILE%\.codex-prism\wallpapers
 
 Color sampling uses a local 40 × 28 thumbnail or one decoded video frame. The resulting palette stays in renderer memory. Task reactions read control and status attributes without parsing message bodies.
 
+## Composer and model picker
+
+- While you type, the editor keeps the current line visible. Scrolling back to review the draft leaves the viewport where you put it.
+- Send, model selection and reasoning effort share the current accent. Hover the context ring to see a usage bar. It turns amber at 80% and red at 92%. Panel and option animations respect reduced motion.
+- Up to six images fit side by side at standard widths. Smaller windows keep horizontal scrolling and bring new previews into view. The remove button sits inside the top right corner of each preview.
+
 ## Quick Start (Windows, Node.js >= 22)
 
 Installation and normal use require no third-party `npm` dependencies. If you have the source archive, extract it, open PowerShell in the `codex-prism` folder containing `package.json`, and start at step 1.

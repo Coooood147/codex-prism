@@ -8,6 +8,7 @@ function mountConversation() {
   let pointer = null, lastPointer = 0;
   const host = doc.getElementById('root');
   const glass = mountLiquidGlass();
+  const controls = mountComposerControls();
   const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
   const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
@@ -173,6 +174,7 @@ function mountConversation() {
     streaming = running;
     focused = !!composer?.contains(doc.activeElement);
     mascot.apply(composer, phase);
+    controls.apply(composer);
     glass.apply(composer);
     syncRim();
     syncSky();
@@ -235,7 +237,7 @@ function mountConversation() {
       cancelAnimationFrame(rescanId);
       resize.disconnect(); observer.disconnect();
       for (const anim of active) anim.cancel();
-      tasks.destroy(); glass.destroy(); releaseRim(); releaseSky();
+      controls.destroy(); tasks.destroy(); glass.destroy(); releaseRim(); releaseSky();
     },
   };
 }

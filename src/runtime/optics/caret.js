@@ -407,7 +407,16 @@ const caretCore = (function (G) {
         }
         const eHR = ms?.collapsed ? hR : null;
         sC.set(ed, [sig, fn, pn, scK, !(ms?.collapsed && eHR), ms?.collapsed ? ms.left : NaN, ms?.collapsed ? ms.top : NaN]);
-        list.push([ed, host, foc, ms, eHR, hCL, hG ? hG.ct : 0, hsl, hst, qEmp(ed, fn), scO]);
+        // The host scrolls independently of the transcript. Reveal only the
+        // line being edited, without scrolling ancestors or moving the selection.
+        let reveal = null;
+        if (eHR && host.hasAttribute('data-composer-input-layout') && host.scrollHeight > host.clientHeight) {
+          const line = getMetrics(ed, false)[5];
+          const center = ms.top - eHR.top - hG.ct + hst + ms.height / 2;
+          if (center + line / 2 > hst + host.clientHeight + .5) reveal = center + line / 2 - host.clientHeight;
+          else if (center - line / 2 < hst - .5) reveal = center - line / 2;
+        }
+        list.push([ed, host, foc, ms, eHR, hCL, hG ? hG.ct : 0, hsl, hst, qEmp(ed, fn), scO, reveal]);
       }
       return list;
     }
@@ -418,12 +427,12 @@ const caretCore = (function (G) {
       if (!sn?.length || !doc) return;
       gM(() => {
         const dpr = (typeof window < 'u' && +window.devicePixelRatio) || 1;
-        for (const [ed, host, foc, ms, hR, cl, ct, sl, st, emp, scO] of sn) {
+        for (const [ed, host, foc, ms, hR, cl, ct, sl, st, emp, scO, reveal] of sn) {
           sA(host, A_HOST, '1');
           let ctN = cN.get(host);
           if (!ctN || ctN.parentElement !== host) ctN = host.querySelector(S_CARET);
           if (!ctN) {
-            ctN = doc.createElement('div');
+            ctN = doc.createElement('span');
             ctN.className = S_CARET.slice(1);
             ctN.setAttribute('aria-hidden', 'true');
             ctN.setAttribute('data-cp-no-i18n', '');
@@ -431,6 +440,7 @@ const caretCore = (function (G) {
           }
           cN.set(host, ctN);
           if (!foc || !ms?.collapsed || !hR) { rmAttr(ctN, A_VIS); rmAttr(ed, A_CARET); continue; }
+          if (isT && reveal != null) host.scrollTop = Math.max(0, Math.round(reveal));
           const x = snapDevicePx(ms.left - hR.left - cl + sl, dpr);
           const y = snapDevicePx(ms.top - hR.top - ct + st, dpr);
           const h = snapDevicePx(ms.height, dpr);

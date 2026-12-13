@@ -29,6 +29,9 @@ const html = `<!doctype html><html data-theme="dark" lang="zh-CN"><style>
   [data-thread-scroll-footer]{position:relative;padding:0 16px 16px}
   [data-composer-surface-variant]{position:relative;pointer-events:auto;margin:auto;max-width:736px;min-height:98px;padding-top:12px}
   [data-composer-input-layout]{overflow:auto;padding:0 12px;max-height:72px}
+  /* Desktop applies its two-row minimum to every child, including overlays. */
+  [data-rich-text-layout] > * {min-height:var(--composer-editor-min-height,40px)}
+  .vertical-scroll-fade-mask {mask-image:linear-gradient(black calc(100% - 10px),transparent)}
   .ProseMirror{min-height:40px;outline:0;white-space:pre-wrap;overflow-wrap:anywhere}
 </style><div id="root"><div data-app-shell-frame data-app-shell-page-surface="true">
   <header data-app-shell-titlebar></header><div data-app-shell-surface-backing></div>
@@ -36,7 +39,7 @@ const html = `<!doctype html><html data-theme="dark" lang="zh-CN"><style>
   <div data-app-shell-fade="true"></div><div data-app-action-timeline-scroll>
     <div class="host-footer"><div data-thread-scroll-footer><div data-thread-composer-backdrop>
       <div data-composer-placement="thread"><div data-composer-surface-variant="default">
-        <div data-composer-input-layout><div class="ProseMirror" contenteditable="true"><p><br></p></div></div>
+        <div data-composer-input-layout data-rich-text-layout class="vertical-scroll-fade-mask"><div class="ProseMirror" contenteditable="true"><p><br></p></div></div>
       </div></div>
     </div></div></div>
   </div></main></div></div></html>`;
@@ -313,4 +316,187 @@ test('task reactions follow the current turn, not history or manual stop',async 
   await phase('idle');
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('[id^=codex-prism-],.cp-glass-light').count(),0);
+});
+
+test('a 14px caret never creates overflow or a tapered second line in the real frame',async t=>{
+  const page=await editor(t);
+  await page.locator('[data-composer-input-layout]').evaluate(n=>n.style.maxHeight='40px');
+  const read=async()=>{
+    await caret(page);
+    return page.evaluate(()=>{
+      const el=document.querySelector('[data-codex-prism-caret-visible]');
+      const frame=document.querySelector('[data-composer-input-layout]');
+      const a=el.getBoundingClientRect(),b=frame.getBoundingClientRect();
+      return {height:a.height,overflow:frame.scrollHeight-frame.clientHeight,scroll:frame.scrollTop,
+        top:a.top-b.top,base:a.bottom-b.top,mask:getComputedStyle(frame).maskImage};
+    });
+  };
+  const empty=await read();
+  assert.ok(empty.height<=14.5 && empty.overflow===0,JSON.stringify(empty));
+  await page.keyboard.insertText('第一行');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.insertText('第二行');
+  const two=await read();
+  assert.ok(two.overflow===0 && two.top>=20 && two.base<=40 && two.mask==='none',JSON.stringify(two));
+  await page.locator('.ProseMirror').blur();
+  assert.equal(await page.locator('[data-composer-input-layout]').evaluate(el=>getComputedStyle(el).maskImage),'none');
+  await page.locator('.ProseMirror').focus();
+  // Simulate IMEs updating a document before the platform scrolls the editor.
+  await page.evaluate(()=>{
+    const ed=document.querySelector('.ProseMirror');
+    ed.innerHTML='<p>一</p><p>二</p><p>三</p><p>四</p>';
+    getSelection().collapse(ed.lastChild.firstChild,1);
+    ed.parentElement.scrollTop=0;
+    ed.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertCompositionText'}));
+  });
+  const end=await read();
+  assert.ok(end.scroll>=39 && end.top>=19 && end.base<=40,JSON.stringify(end));
+});
+
+test('soft wrapping Chinese text keeps the whole second line visible alongside attachments',async t=>{
+  const page=await editor(t);
+  await page.locator('[data-composer-input-layout]').evaluate(el=>{
+    el.style.maxHeight='40px';
+    el.insertAdjacentHTML('beforebegin','<div data-composer-attachments style="height:132px"></div>');
+  });
+  await page.keyboard.insertText('这是一段用来验证自动换行的中文。'.repeat(4));
+  await caret(page);
+  const result=await page.evaluate(()=>{
+    const frame=document.querySelector('[data-composer-input-layout]'),r=frame.getBoundingClientRect();
+    const glyph=getSelection().getRangeAt(0).getBoundingClientRect();
+    const mark=document.querySelector('[data-codex-prism-caret-visible]').getBoundingClientRect();
+    return {overflow:frame.scrollHeight-frame.clientHeight,offset:mark.top-r.top,
+      bottom:Math.max(glyph.bottom,mark.bottom)-r.bottom,height:mark.height};
+  });
+  assert.ok(result.overflow===0 && result.offset>=19 && result.bottom<=.5 && result.height<=14.5,JSON.stringify(result));
+});
+
+async function controls(t) {
+  const page=await fixture(t,{intensity:0,darkPalette:'warm'});
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.insertAdjacentHTML('beforeend',`<div data-composer-trailing-controls>
+      <span><span class="icon-xs" aria-label="上下文用量：79%" aria-describedby="context">
+        <svg width="16" height="16"><circle cx="8" cy="8" r="6" stroke-dasharray="10 2"/></svg></span>
+        <button data-selected-reasoning-effort>Model</button></span>
+      <button class="size-token-button-composer rounded-full" aria-label="提交消息">↑</button>
+      <button class="size-token-button-composer rounded-full" aria-label="停止">■</button>
+      <button data-dictation-button>Voice</button>
+    </div>`);
+    document.body.insertAdjacentHTML('beforeend',`<div role="tooltip" id="context" data-side="top"><div><span>上下文窗口</span><span>79% 已用</span>已用 203k，共 258k</div></div>
+      <div role="tooltip" id="other">Other</div>
+      <div role="menu" id="models" data-state="open"><div data-model-picker-view="simple">
+        <div data-model-picker-power-slider><span class="Track-example"><span class="Range-example"></span></span></div>
+        <div data-active="true"><div data-model-picker-list><div role="menuitemradio" aria-checked="true">Model</div></div></div>
+      </div></div><div role="menu" id="files">Files</div>`);
+  });
+  await page.waitForSelector('[data-cp-context-panel]',{timeout:1800});
+  return page;
+}
+test('primary action, usage tooltip and model picker share the accent without recoloring other controls',async t=>{
+  const page=await controls(t);
+  const snap=()=>page.evaluate(()=>{
+    const css=(selector,pseudo)=>getComputedStyle(document.querySelector(selector),pseudo);
+    return {send:css('[aria-label="提交消息"]').backgroundImage,stop:css('[aria-label="停止"]').backgroundImage,
+      voice:css('[data-dictation-button]').backgroundImage,slider:css('.Range-example').backgroundImage,
+      panel:css('#models').animationName,other:css('#files').animationName,tip:css('#context').animationName,
+      plain:css('#other').animationName,progress:css('#context').getPropertyValue('--cp-usage').trim()};
+  });
+  const one=await snap();
+  assert.match(one.send,/linear-gradient/);
+  assert.equal(one.send,one.slider);
+  assert.deepEqual([one.stop,one.voice,one.other,one.plain],['none','none','none','none']);
+  assert.equal(one.tip,'cp-panel-in');
+  assert.equal(one.panel,one.tip);
+  assert.equal(one.progress,'79%');
+  const fills=new Set([one.send]);
+  for (const accent of ['cobalt','iris','amber','mono']) {
+    await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({intensity:0,accent,mascot:{enabled:false}}));
+    const state=await snap();
+    assert.equal(state.send,state.slider);
+    fills.add(state.send);
+  }
+  for(const palette of [{themeMode:'dark',darkPalette:'obsidian'},{themeMode:'light'},{themeMode:'light',lightPreset:'alabaster'}]) {
+    await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({...palette,intensity:0,mascot:{enabled:false}}));
+    const state=await snap();
+    assert.equal(state.send,state.slider);
+    fills.add(state.send);
+  }
+  assert.equal(fills.size,8);
+  await page.locator('.icon-xs').evaluate(el=>el.setAttribute('aria-label','Context usage: 93%'));
+  await page.waitForSelector('[data-cp-context-panel="high"]',{timeout:1200});
+  assert.equal((await snap()).progress,'93%');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForFunction(()=>document.documentElement.dataset.codexPrismMotion==='off');
+  assert.equal((await snap()).panel,'none');
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-context],[data-cp-context-panel]').count(),0);
+});
+
+test('six image cards fit, later attachments auto-reveal, and native delete buttons remain hit-testable',async t=>{
+  const page=await fixture(t,{intensity:0});
+  await page.addStyleTag({content:`
+    [data-composer-attachments-scroll-container]{display:flex;gap:8px;overflow-x:auto;padding-inline:12px;mask-image:linear-gradient(90deg,black 90%,transparent)}
+    .tile{position:relative;flex:none;width:122px;height:122px;background:tan}
+    .tile button{position:absolute;right:-6px;top:0;opacity:0;pointer-events:none;}
+    .tile:hover button{opacity:1;pointer-events:auto}
+  `});
+  await page.evaluate(()=>{
+    const b=document.querySelector('[data-composer-surface-variant]');
+    b.insertAdjacentHTML('afterbegin','<div data-composer-attachments><div data-composer-attachments-scroll-container></div></div>');
+    window.addTiles=count=>{
+      for(let i=0;i<count;i++){
+        const tile=document.createElement('div');
+        tile.className='tile group/composer-attachment';
+        tile.innerHTML='<div class="composer-attachment-surface"></div><button aria-label="删除图片">×</button>';
+        tile.querySelector('button').onclick=()=>tile.remove();
+        document.querySelector('[data-composer-attachments-scroll-container]').append(tile);
+      }
+    };
+    window.addTiles(6);
+  });
+  await page.waitForSelector('[data-cp-rail]',{timeout:1800});
+  const verify=async()=>{
+    const tile=page.locator('.tile').last();
+    const inside=await tile.evaluate(el=>{
+      const rail=el.parentElement.getBoundingClientRect(),a=el.getBoundingClientRect(),b=el.querySelector('button').getBoundingClientRect();
+      return a.left>=rail.left && a.right<=rail.right && b.right<=a.right && b.top>=a.top;
+    });
+    assert.equal(inside,true);
+    await tile.hover();
+    await tile.locator('button').click({timeout:1600});
+  };
+  assert.equal(await page.locator('[data-cp-rail]').evaluate(el=>el.scrollWidth-el.clientWidth),0);
+  await verify();
+  assert.equal(await page.locator('.tile').count(),5);
+  await page.setViewportSize({width:660,height:720});
+  await page.waitForTimeout(120);
+  await page.evaluate(()=>window.addTiles(3));
+  await page.waitForFunction(()=>document.querySelector('[data-cp-rail]').scrollLeft>0,null,{timeout:1600});
+  await verify();
+  assert.equal(await page.locator('.tile').count(),7);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-tile],[data-cp-remove],[data-cp-rail],[data-cp-thumb]').count(),0);
+});
+
+test('a separately wrapped remove button stays inside its own preview',async t=>{
+  const page=await fixture(t,{intensity:0});
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    const slot=`<div class="slot" style="flex:none;width:122px;height:122px">
+      <button class="composer-attachment-surface" style="display:block;width:122px;height:122px"></button>
+      <span style="position:absolute;width:22px;height:22px;right:-6px;top:-5px"><button aria-label="Remove image">×</button></span>
+    </div>`;
+    box.insertAdjacentHTML('afterbegin','<div data-composer-attachments><div data-composer-attachments-scroll-container style="display:flex;overflow-x:auto;gap:8px;padding-inline:12px">'+slot.repeat(6)+'</div></div>');
+    for(const tile of box.querySelectorAll('.slot')) tile.querySelector('[aria-label]').onclick=()=>tile.remove();
+  });
+  await page.waitForSelector('[data-cp-remove-wrap]',{state:'attached',timeout:1600});
+  const last=page.locator('.slot').last();
+  assert.equal(await last.evaluate(el=>{
+    const b=el.querySelector('[aria-label]').getBoundingClientRect(), a=el.firstElementChild.getBoundingClientRect();
+    const edge=el.parentElement.getBoundingClientRect();
+    return b.right<=a.right && a.right<=edge.right && b.top>=a.top && b.left>=a.left;
+  }),true);
+  await last.locator('[aria-label]').click({timeout:1500});
+  assert.equal(await page.locator('.slot').count(),5);
 });

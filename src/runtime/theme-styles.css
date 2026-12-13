@@ -231,9 +231,20 @@ html[data-codex-prism-enabled="1"] :is([role="menu"],[role="listbox"]) {
 #root [contenteditable="true"][data-codex-prism-smooth-caret="1"] :not([contenteditable="false"]) {
   caret-color:transparent!important;
 }
+/* The rich-text frame gives *all* direct children a two-line minimum.
+   This decoration must never contribute a second line to scrollHeight. */
+#root [data-codex-prism-caret-host] > .cp-smooth-caret {
+  min-height:0!important; min-block-size:0!important; min-width:0!important;
+  max-height:none!important; margin:0!important; padding:0!important; border:0!important;
+  box-sizing:border-box!important; line-height:0!important; user-select:none;
+}
+/* Opening a model menu blurs the editor. Keep its last line legible then too. */
+html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant] [data-composer-input-layout] {
+  mask-image:none!important;
+}
 .cp-smooth-caret {
-  position:absolute; inset:0 auto auto 0; width:1.5px; border-radius:1px; pointer-events:none;
-  background:var(--cp-tint); box-shadow:0 0 2px var(--cp-stripe); z-index:12;
+  position:absolute; inset:0 auto auto 0; width:1.5px; border-radius:0; pointer-events:none;
+  background:var(--cp-tint); box-shadow:none; z-index:12;
   opacity:0; visibility:hidden;
   transition:transform 98ms cubic-bezier(.21,.73,.22,1),height 90ms ease-out;
 }
@@ -245,8 +256,7 @@ html[data-codex-prism-motion="ultra"] .cp-smooth-caret {
 }
 .cp-smooth-caret[data-codex-prism-caret-typing="1"] {
   animation:none;
-  background:linear-gradient(color-mix(in srgb,var(--cp-tint) 62%,var(--cp-ink)),var(--cp-tint) 65%);
-  box-shadow:0 0 3px var(--cp-stripe);
+  background:color-mix(in srgb,var(--cp-tint) 88%,var(--cp-ink));
 }
 @keyframes cp-blink { 0%,32%,100% {opacity:1} 58%,74% {opacity:.12} }
 .cp-dual-stage {
@@ -288,10 +298,6 @@ html[data-codex-prism-docked="1"] #root header[data-cp-fixed-title] {
 html[data-codex-prism-enabled="1"][data-codex-prism-tint="1"] {
   --cp-tint:var(--codex-prism-tone-1);
   --cp-edge:linear-gradient(110deg,var(--codex-prism-tone-0),var(--cp-tint) 30%,var(--codex-prism-tone-2) 72%,var(--codex-prism-tone-3));
-  & #root [data-composer-surface-variant] button:is([type="submit"],[aria-label^="发送"],[aria-label^="Send" i]):enabled {
-    background:linear-gradient(120deg,var(--cp-tint),var(--codex-prism-tone-2))!important;
-    color:var(--cp-bg)!important;
-  }
 }
 
 /* Liquid glass. Strongest on the input, lighter on chat bubbles. */
