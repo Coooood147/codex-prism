@@ -1,0 +1,35 @@
+{
+  "enabled": true,
+  "language": "auto",
+  "darkPalette": "obsidian",
+  "lightPreset": "crystal",
+  "motionLevel": "smooth",
+  "smoothCaret": true,
+  "cornerStyle": "balanced",
+  "bubbleStyle": "prism",
+  "ambientGlow": true,
+  "uiFont": "default",
+  "codeFont": "default",
+  "codeLigatures": true,
+  "wallpaper": {
+    "enabled": false,
+    "kind": "none",
+    "file": "",
+    "name": "",
+    "mime": "",
+    "dim": 28,
+    "blur": 3,
+    "panelAlpha": 56,
+    "bubbleAlpha": 54,
+    "convOverlay": 18,
+    "fit": "cover",
+    "position": "center",
+    "pauseOnBlur": true
+  },
+  "mascot": {
+    "enabled": true,
+    "species": "cat",
+    "size": "md",
+    "sleepOnIdle": true
+  }
+}

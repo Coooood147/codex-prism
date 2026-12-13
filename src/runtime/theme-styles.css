@@ -1,0 +1,377 @@
+/* Codex Prism — Optical UI, Themes, Wallpaper & Protection Styles
+ * Licensed under GPL-3.0-only (Ported from RMvdesi/obsidian-prism for OpenAI Codex Desktop)
+ */
+
+:root {
+  --codex-prism-panel-alpha: 0.56;
+  --codex-prism-bubble-alpha: 0.54;
+  --codex-prism-dim: 0.28;
+  --codex-prism-blur: 3px;
+  --codex-prism-conv-overlay: 0.18;
+  --codex-prism-fit: cover;
+  --codex-prism-pos: center;
+  --codex-prism-radius-scale: 1;
+  --codex-prism-motion-ms: 220ms;
+  --codex-prism-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --codex-prism-surface: #0e0e11;
+  --codex-prism-sidebar: #09090b;
+  --codex-prism-card: #141418;
+  --codex-prism-ink: #f2f2f5;
+  --codex-prism-muted: #8a8a98;
+  --codex-prism-accent: #669df6;
+  --codex-prism-border: rgba(218, 228, 255, 0.08);
+  --codex-prism-popup-bg: rgba(20, 21, 26, 0.96);
+}
+
+/* Never mount Prism UI inside Codex pet / avatar / extension child windows */
+:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-dock-host,
+:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-mascot-host,
+:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-wallpaper-layer,
+:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-caret {
+  display: none !important;
+}
+
+/* Titlebar anchor reservation so native controls never collide with Dock button when WCO is absent */
+header[data-codex-prism-titlebar-anchor] {
+  padding-inline-end: calc(var(--spacing-token-safe-header-right, 0px) + 42px) !important;
+}
+
+/* =========================================================================
+   1. Four Optical Theme Palettes (Mapped to Codex Native Tokens)
+   ========================================================================= */
+
+/* 1A. Obsidian Dark */
+html[data-codex-prism-enabled="1"][data-theme="dark"][data-codex-prism-palette="obsidian"],
+html[data-codex-prism-enabled="1"]:not([data-theme="light"])[data-codex-prism-palette="obsidian"] {
+  color-scheme: dark !important;
+  --codex-prism-surface: #0e0e11;
+  --codex-prism-sidebar: #09090b;
+  --codex-prism-card: #141418;
+  --codex-prism-ink: #f2f2f5;
+  --codex-prism-muted: #8a8a98;
+  --codex-prism-accent: #669df6;
+  --codex-prism-border: rgba(218, 228, 255, 0.08);
+  --codex-prism-popup-bg: rgba(18, 19, 24, 0.96);
+
+  --codex-base-surface: #0e0e11 !important;
+  --codex-base-ink: #f2f2f5 !important;
+  --codex-base-accent: #669df6 !important;
+  --codex-titlebar-tint: #09090b !important;
+  --codex-diffs-surface: #111216 !important;
+  --color-surface: #0e0e11 !important;
+  --color-surface-canvas: #0e0e11 !important;
+  --color-surface-secondary: #141418 !important;
+  --color-surface-tertiary: #1c1c22 !important;
+  --color-surface-elevated: #141418 !important;
+  --color-surface-elevated-secondary: #191920 !important;
+  --color-surface-card: #141418 !important;
+  --app-color-background-surface: #0e0e11 !important;
+  --app-color-background-surface-under: #09090b !important;
+  --app-color-background-card: #141418 !important;
+  --app-color-background-control: #1a1a20 !important;
+  --app-color-background-elevated-primary: #141418 !important;
+  --app-color-background-elevated-secondary: #1a1a22 !important;
+  --app-color-background-editor-opaque: #121216 !important;
+  --color-background-panel: #09090b !important;
+  --color-background-composer-surface: #141418 !important;
+  --color-background-composer-action-bar: #141418 !important;
+  --composer-layout-surface-background: #141418 !important;
+}
+
+/* 1B. Warm Charcoal */
+html[data-codex-prism-enabled="1"][data-theme="dark"][data-codex-prism-palette="warm"],
+html[data-codex-prism-enabled="1"]:not([data-theme="light"])[data-codex-prism-palette="warm"] {
+  color-scheme: dark !important;
+  --codex-prism-surface: #141413;
+  --codex-prism-sidebar: #10100f;
+  --codex-prism-card: #1b1a18;
+  --codex-prism-ink: #f5f0e6;
+  --codex-prism-muted: #9b9387;
+  --codex-prism-accent: #e09f5a;
+  --codex-prism-border: rgba(245, 240, 230, 0.09);
+  --codex-prism-popup-bg: rgba(24, 23, 21, 0.96);
+
+  --codex-base-surface: #141413 !important;
+  --codex-base-ink: #f5f0e6 !important;
+  --codex-base-accent: #e09f5a !important;
+  --codex-titlebar-tint: #10100f !important;
+  --codex-diffs-surface: #171614 !important;
+  --color-surface: #141413 !important;
+  --color-surface-canvas: #141413 !important;
+  --color-surface-secondary: #1b1a18 !important;
+  --color-surface-tertiary: #23201d !important;
+  --color-surface-elevated: #1b1a18 !important;
+  --color-surface-elevated-secondary: #22201d !important;
+  --color-surface-card: #1b1a18 !important;
+  --app-color-background-surface: #141413 !important;
+  --app-color-background-surface-under: #10100f !important;
+  --app-color-background-card: #1b1a18 !important;
+  --app-color-background-control: #22201d !important;
+  --app-color-background-elevated-primary: #1b1a18 !important;
+  --app-color-background-elevated-secondary: #23201d !important;
+  --app-color-background-editor-opaque: #171614 !important;
+  --color-background-panel: #10100f !important;
+  --color-background-composer-surface: #1b1a18 !important;
+  --color-background-composer-action-bar: #1b1a18 !important;
+  --composer-layout-surface-background: #1b1a18 !important;
+}
+
+/* 1C. Daylight Crystal (Light) */
+html[data-codex-prism-enabled="1"][data-theme="light"][data-codex-prism-light="crystal"] {
+  color-scheme: light !important;
+  --codex-prism-surface: #f4f7fb;
+  --codex-prism-sidebar: #e8eef6;
+  --codex-prism-card: #ffffff;
+  --codex-prism-ink: #0f172a;
+  --codex-prism-muted: #52627a;
+  --codex-prism-accent: #2f71e3;
+  --codex-prism-border: rgba(15, 23, 42, 0.11);
+  --codex-prism-popup-bg: rgba(248, 250, 254, 0.96);
+
+  --codex-base-surface: #f4f7fb !important;
+  --codex-base-ink: #0f172a !important;
+  --codex-base-accent: #2f71e3 !important;
+  --codex-titlebar-tint: #e8eef6 !important;
+  --codex-diffs-surface: #edf3fb !important;
+  --color-surface: #f4f7fb !important;
+  --color-surface-canvas: #f4f7fb !important;
+  --color-surface-secondary: #e9eff8 !important;
+  --color-surface-tertiary: #dfe8f5 !important;
+  --color-surface-elevated: #ffffff !important;
+  --color-surface-elevated-secondary: #edf3fb !important;
+  --color-surface-card: #ffffff !important;
+  --app-color-background-surface: #f4f7fb !important;
+  --app-color-background-surface-under: #e8eef6 !important;
+  --app-color-background-card: #ffffff !important;
+  --app-color-background-control: #eef3fa !important;
+  --app-color-background-elevated-primary: #ffffff !important;
+  --app-color-background-elevated-secondary: #edf3fb !important;
+  --app-color-background-editor-opaque: #ffffff !important;
+  --color-background-panel: #e8eef6 !important;
+  --color-background-composer-surface: #ffffff !important;
+  --color-background-composer-action-bar: #ffffff !important;
+  --composer-layout-surface-background: #ffffff !important;
+}
+
+/* 1D. Warm Alabaster (Light) */
+html[data-codex-prism-enabled="1"][data-theme="light"][data-codex-prism-light="alabaster"] {
+  color-scheme: light !important;
+  --codex-prism-surface: #f6f4ee;
+  --codex-prism-sidebar: #ebe6dc;
+  --codex-prism-card: #ffffff;
+  --codex-prism-ink: #1c1814;
+  --codex-prism-muted: #685e52;
+  --codex-prism-accent: #b86c2c;
+  --codex-prism-border: rgba(42, 32, 20, 0.12);
+  --codex-prism-popup-bg: rgba(250, 248, 242, 0.96);
+
+  --codex-base-surface: #f6f4ee !important;
+  --codex-base-ink: #1c1814 !important;
+  --codex-base-accent: #b86c2c !important;
+  --codex-titlebar-tint: #ebe6dc !important;
+  --codex-diffs-surface: #f1ece2 !important;
+  --color-surface: #f6f4ee !important;
+  --color-surface-canvas: #f6f4ee !important;
+  --color-surface-secondary: #efece3 !important;
+  --color-surface-tertiary: #e6e0d4 !important;
+  --color-surface-elevated: #ffffff !important;
+  --color-surface-elevated-secondary: #f1ece2 !important;
+  --color-surface-card: #ffffff !important;
+  --app-color-background-surface: #f6f4ee !important;
+  --app-color-background-surface-under: #ebe6dc !important;
+  --app-color-background-card: #ffffff !important;
+  --app-color-background-control: #f1ece2 !important;
+  --app-color-background-elevated-primary: #ffffff !important;
+  --app-color-background-elevated-secondary: #f1ece2 !important;
+  --app-color-background-editor-opaque: #ffffff !important;
+  --color-background-panel: #ebe6dc !important;
+  --color-background-composer-surface: #ffffff !important;
+  --color-background-composer-action-bar: #ffffff !important;
+  --composer-layout-surface-background: #ffffff !important;
+}
+
+/* =========================================================================
+   2. Corner Geometry & Typography
+   ========================================================================= */
+html[data-codex-prism-enabled="1"][data-codex-prism-corners="soft"] {
+  --codex-corner-radius-scale: 1.25 !important;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-corners="sharp"] {
+  --codex-corner-radius-scale: 0.72 !important;
+}
+
+html[data-codex-prism-enabled="1"][data-codex-prism-ui-font] body {
+  font-family: var(--codex-prism-ui-font), var(--font-sans, "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif) !important;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-code-font] :is(code, pre, kbd, .cm-editor, .monaco-editor) {
+  font-family: var(--codex-prism-code-font), var(--font-mono, "Cascadia Code", Consolas, monospace) !important;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-ligatures="0"] :is(code, pre) {
+  font-variant-ligatures: none !important;
+}
+
+/* =========================================================================
+   3. Wallpaper Layer & Translucent Surfaces (Static Image & Live Video)
+   ========================================================================= */
+#codex-prism-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--codex-prism-surface);
+}
+#codex-prism-wallpaper-layer .cp-wp-media {
+  position: absolute;
+  inset: calc(var(--codex-prism-blur, 0px) * -2);
+  width: calc(100% + var(--codex-prism-blur, 0px) * 4);
+  height: calc(100% + var(--codex-prism-blur, 0px) * 4);
+  object-fit: var(--codex-prism-fit, cover);
+  object-position: var(--codex-prism-pos, center);
+  filter: blur(var(--codex-prism-blur, 0px));
+  transform: translateZ(0);
+}
+#codex-prism-wallpaper-layer .cp-wp-dim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--codex-prism-surface) calc(var(--codex-prism-dim, 0.28) * 100%), transparent);
+}
+
+html[data-codex-prism-wallpaper="1"] body {
+  background: transparent !important;
+}
+html[data-codex-prism-wallpaper="1"] #root {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+}
+html[data-codex-prism-wallpaper="1"] #root [data-app-shell-frame][data-app-shell-page-surface="true"] {
+  background-image: none !important;
+  background-color: color-mix(in srgb, var(--codex-prism-surface) calc(var(--codex-prism-conv-overlay, 0.18) * 100%), transparent) !important;
+}
+html[data-codex-prism-wallpaper="1"],
+html[data-codex-prism-wallpaper="1"] #root,
+html[data-codex-prism-wallpaper="1"] #root [data-theme] {
+  --codex-prism-panel-bg: color-mix(in srgb, var(--codex-prism-card) calc(var(--codex-prism-panel-alpha, 0.56) * 100%), transparent);
+  --codex-prism-bubble-bg: color-mix(in srgb, var(--codex-prism-accent) calc(var(--codex-prism-bubble-alpha, 0.54) * 100%), transparent);
+  --color-surface: transparent !important;
+  --color-surface-canvas: transparent !important;
+  --color-surface-secondary: color-mix(in srgb, var(--codex-prism-surface) 18%, transparent) !important;
+  --color-surface-tertiary: color-mix(in srgb, var(--codex-prism-surface) 24%, transparent) !important;
+  --color-surface-elevated: var(--codex-prism-panel-bg) !important;
+  --color-surface-elevated-secondary: var(--codex-prism-panel-bg) !important;
+  --color-surface-card: var(--codex-prism-panel-bg) !important;
+  --app-color-background-surface: transparent !important;
+  --app-color-background-surface-under: transparent !important;
+  --color-background-panel: color-mix(in srgb, var(--codex-prism-sidebar) calc(var(--codex-prism-panel-alpha, 0.56) * 88%), transparent) !important;
+  --color-background-composer-surface: var(--codex-prism-panel-bg) !important;
+  --color-background-composer-action-bar: var(--codex-prism-panel-bg) !important;
+  --app-color-background-control: var(--codex-prism-panel-bg) !important;
+  --app-color-background-card: var(--codex-prism-panel-bg) !important;
+  --app-color-background-elevated-primary: var(--codex-prism-panel-bg) !important;
+  --app-color-background-elevated-secondary: var(--codex-prism-panel-bg) !important;
+  --app-color-background-editor-opaque: var(--codex-prism-panel-bg) !important;
+  --composer-layout-surface-background: var(--codex-prism-panel-bg) !important;
+  --composer-surface-overlay-background: transparent !important;
+}
+
+html[data-codex-prism-wallpaper="1"] #root [data-composer-surface-variant] :is(textarea, [contenteditable="true"], .ProseMirror) {
+  background-color: transparent !important;
+}
+
+/* Always protect dialogs, menus, listboxes, tooltips, and Radix popovers from over-transparency */
+html[data-codex-prism-enabled="1"] :is(#root, body) :is(
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [role="tooltip"],
+  [data-radix-popper-content-wrapper]
+) {
+  --color-surface: var(--codex-prism-popup-bg) !important;
+  --color-surface-secondary: var(--codex-prism-popup-bg) !important;
+  --color-surface-tertiary: var(--codex-prism-popup-bg) !important;
+  --color-surface-elevated: var(--codex-prism-popup-bg) !important;
+  --color-surface-elevated-secondary: var(--codex-prism-popup-bg) !important;
+  --color-surface-card: var(--codex-prism-popup-bg) !important;
+  --app-color-background-surface: var(--codex-prism-popup-bg) !important;
+  --app-color-background-surface-under: var(--codex-prism-popup-bg) !important;
+  --app-color-background-elevated-primary: var(--codex-prism-popup-bg) !important;
+  --app-color-background-elevated-secondary: var(--codex-prism-popup-bg) !important;
+  --app-color-background-card: var(--codex-prism-popup-bg) !important;
+  --app-color-background-editor-opaque: var(--codex-prism-popup-bg) !important;
+  --color-background-panel: var(--codex-prism-popup-bg) !important;
+}
+
+/* =========================================================================
+   4. User Message Bubble Material & Composer Optical Rim
+   ========================================================================= */
+html[data-codex-prism-enabled="1"][data-codex-prism-bubble="prism"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
+  border: 1px solid color-mix(in srgb, var(--codex-prism-accent) 34%, var(--codex-prism-border)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.16) !important;
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-bubble="aura"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
+  border: 1px solid color-mix(in srgb, var(--codex-prism-accent) 26%, transparent) !important;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--codex-prism-accent) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(12px);
+}
+html[data-codex-prism-wallpaper="1"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
+  background-color: var(--codex-prism-bubble-bg) !important;
+  color: var(--codex-prism-ink) !important;
+}
+
+html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant] {
+  border: 1px solid var(--codex-prism-border) !important;
+  transition: border-color var(--codex-prism-motion-ms) var(--codex-prism-ease), box-shadow var(--codex-prism-motion-ms) var(--codex-prism-ease);
+}
+html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant]:focus-within {
+  border-color: color-mix(in srgb, var(--codex-prism-accent) 42%, var(--codex-prism-border)) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Optional bottom ambient horizon glow */
+html[data-codex-prism-enabled="1"][data-codex-prism-glow="1"] #root::after {
+  content: "";
+  position: fixed;
+  left: 20%;
+  right: 10%;
+  bottom: -90px;
+  height: 180px;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--codex-prism-accent) 18%, transparent) 0%, transparent 72%);
+  filter: blur(24px);
+}
+
+/* =========================================================================
+   5. Smooth Motion & Reduced Motion Compliance
+   ========================================================================= */
+html[data-codex-prism-motion="reduced"] {
+  --codex-prism-motion-ms: 90ms;
+}
+html[data-codex-prism-motion="off"] *,
+html[data-codex-prism-motion="off"] *::before,
+html[data-codex-prism-motion="off"] *::after {
+  --codex-prism-motion-ms: 0ms;
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-codex-prism-enabled="1"] #root::after {
+    display: none;
+  }
+}
+
+/* Smooth caret element */
+#codex-prism-caret {
+  position: fixed;
+  width: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2147483635;
+  background: var(--codex-prism-accent, #669df6);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--codex-prism-accent, #669df6) 55%, transparent);
+  transition: transform 65ms cubic-bezier(0.22, 1, 0.36, 1), height 80ms ease, opacity 120ms ease;
+  opacity: 0;
+}

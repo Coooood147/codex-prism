@@ -1,0 +1,44 @@
+{
+  "name": "codex-prism",
+  "version": "0.1.0",
+  "description": "Optical UI, Prism Dock, static/video wallpaper studio & pixel companions for OpenAI Codex Desktop (GPL-3.0 unofficial port inspired by RMvdesi/obsidian-prism).",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "author": "XiGuaOhh (Ported from RMvdesi/obsidian-prism)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/XiGuaOhh/codex-prism.git"
+  },
+  "homepage": "https://github.com/XiGuaOhh/codex-prism#readme",
+  "bugs": {
+    "url": "https://github.com/XiGuaOhh/codex-prism/issues"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "codex-prism": "./bin/codex-prism.mjs"
+  },
+  "scripts": {
+    "install:codex": "node bin/codex-prism.mjs install",
+    "uninstall:codex": "node bin/codex-prism.mjs uninstall",
+    "launch": "node bin/codex-prism.mjs launch",
+    "daemon": "node bin/codex-prism.mjs daemon",
+    "stop": "node bin/codex-prism.mjs stop",
+    "status": "node bin/codex-prism.mjs status",
+    "doctor": "node bin/codex-prism.mjs doctor",
+    "probe": "node src/tools/probe-codex-compat.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:gates": "node src/tools/privacy-gate.mjs"
+  },
+  "keywords": [
+    "codex",
+    "openai-codex",
+    "theme",
+    "optical-ui",
+    "wallpaper",
+    "obsidian-prism",
+    "cdp",
+    "gpl-3.0"
+  ]
+}

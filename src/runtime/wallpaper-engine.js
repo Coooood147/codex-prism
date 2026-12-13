@@ -1,0 +1,242 @@
+/* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
+ * Licensed under GPL-3.0-only
+ */
+(function (root) {
+  'use strict';
+
+  const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
+  const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm']);
+  const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+  const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+
+  function mountWallpaperEngine({ doc = document, win = window } = {}) {
+    let layer = null;
+    let mediaEl = null;
+    let dimEl = null;
+    let objectUrl = null;
+    let currentKind = 'none';
+    let pauseOnBlur = true;
+    let activeEnabled = false;
+    let destroyed = false;
+
+    const cleanup = [];
+    const listen = (t, type, fn, opts) => {
+      t.addEventListener(type, fn, opts);
+      cleanup.push(() => t.removeEventListener(type, fn, opts));
+    };
+
+    function syncVideoPlayback() {
+      if (!mediaEl || currentKind !== 'video') return;
+      if (!activeEnabled || (pauseOnBlur && (doc.hidden || !doc.hasFocus()))) {
+        try { mediaEl.pause(); } catch {}
+      } else {
+        try { Promise.resolve(mediaEl.play()).catch(() => {}); } catch {}
+      }
+    }
+
+    listen(doc, 'visibilitychange', syncVideoPlayback);
+    listen(win, 'blur', syncVideoPlayback);
+    listen(win, 'focus', syncVideoPlayback);
+
+    function ensureLayer() {
+      if (destroyed) return null;
+      if (layer && layer.isConnected) return layer;
+      layer = doc.getElementById('codex-prism-wallpaper-layer');
+      if (!layer) {
+        layer = doc.createElement('div');
+        layer.id = 'codex-prism-wallpaper-layer';
+        layer.setAttribute('aria-hidden', 'true');
+        dimEl = doc.createElement('div');
+        dimEl.className = 'cp-wp-dim';
+        layer.appendChild(dimEl);
+        (doc.body || doc.documentElement).prepend(layer);
+      } else {
+        dimEl = layer.querySelector('.cp-wp-dim');
+      }
+      return layer;
+    }
+
+    function removeLayer() {
+      if (mediaEl) {
+        try { if (typeof mediaEl.pause === 'function') mediaEl.pause(); } catch {}
+        mediaEl.remove();
+        mediaEl = null;
+      }
+      if (layer) {
+        layer.remove();
+        layer = null;
+      }
+      dimEl = null;
+    }
+
+    function revokeUrl() {
+      if (objectUrl) {
+        try { URL.revokeObjectURL(objectUrl); } catch {}
+        objectUrl = null;
+      }
+    }
+
+    function apply(cfg) {
+      if (destroyed) return;
+      const wp = cfg?.wallpaper || {};
+      pauseOnBlur = wp.pauseOnBlur !== false;
+      const rootEl = doc.documentElement;
+
+      rootEl.style.setProperty('--codex-prism-dim', String((Number(wp.dim ?? 28)) / 100));
+      rootEl.style.setProperty('--codex-prism-blur', `${Number(wp.blur ?? 3)}px`);
+      rootEl.style.setProperty('--codex-prism-panel-alpha', String((Number(wp.panelAlpha ?? 56)) / 100));
+      rootEl.style.setProperty('--codex-prism-bubble-alpha', String((Number(wp.bubbleAlpha ?? 54)) / 100));
+      rootEl.style.setProperty('--codex-prism-conv-overlay', String((Number(wp.convOverlay ?? 18)) / 100));
+      rootEl.style.setProperty('--codex-prism-fit', wp.fit === 'contain' ? 'contain' : 'cover');
+      rootEl.style.setProperty('--codex-prism-pos', wp.position || 'center');
+
+      activeEnabled = Boolean(cfg?.enabled !== false && wp.enabled && objectUrl && currentKind !== 'none');
+      rootEl.setAttribute('data-codex-prism-wallpaper', activeEnabled ? '1' : '0');
+
+      if (!activeEnabled) {
+        removeLayer();
+        return;
+      }
+
+      const hostLayer = ensureLayer();
+      if (!hostLayer) return;
+      const wantTag = currentKind === 'video' ? 'VIDEO' : 'IMG';
+      if (!mediaEl || mediaEl.tagName !== wantTag) {
+        if (mediaEl) mediaEl.remove();
+        mediaEl = doc.createElement(wantTag === 'VIDEO' ? 'video' : 'img');
+        mediaEl.className = 'cp-wp-media';
+        mediaEl.alt = '';
+        if (wantTag === 'VIDEO') {
+          mediaEl.muted = true;
+          mediaEl.loop = true;
+          mediaEl.autoplay = true;
+          mediaEl.playsInline = true;
+        }
+        hostLayer.insertBefore(mediaEl, dimEl || null);
+      }
+      if (mediaEl.src !== objectUrl) {
+        mediaEl.src = objectUrl;
+      }
+      syncVideoPlayback();
+    }
+
+    function setMediaBlob(blob, mime, cfg) {
+      if (destroyed) return;
+      revokeUrl();
+      if (!blob) {
+        currentKind = 'none';
+        apply(cfg);
+        return;
+      }
+      const normMime = String(mime || blob.type || '').toLowerCase();
+      if (ALLOWED_VIDEO_TYPES.has(normMime)) currentKind = 'video';
+      else if (ALLOWED_IMAGE_TYPES.has(normMime)) currentKind = 'image';
+      else {
+        currentKind = 'none';
+        apply(cfg);
+        return;
+      }
+      objectUrl = URL.createObjectURL(blob);
+      apply(cfg);
+    }
+
+    function getPreviewUrl() {
+      return objectUrl;
+    }
+
+    function getKind() {
+      return currentKind;
+    }
+
+    async function validateMediaFile(file) {
+      if (!file) throw new Error('No file selected.');
+      const mime = String(file.type || '').toLowerCase();
+      const isVideo = ALLOWED_VIDEO_TYPES.has(mime);
+      const isImage = ALLOWED_IMAGE_TYPES.has(mime);
+      if (!isVideo && !isImage) {
+        throw new Error('Supported formats: PNG, JPG, WebP, GIF, AVIF, MP4, WebM.');
+      }
+      const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+      if (file.size <= 0 || file.size > maxBytes) {
+        throw new Error(`File size must be under ${Math.round(maxBytes / (1024 * 1024))} MB.`);
+      }
+      if (isImage) {
+        const tmpUrl = URL.createObjectURL(file);
+        try {
+          const img = new Image();
+          img.src = tmpUrl;
+          await img.decode();
+          if (!img.naturalWidth || img.naturalWidth * img.naturalHeight > 60_000_000) {
+            throw new Error('Image resolution exceeds 60 MP limit.');
+          }
+        } finally {
+          URL.revokeObjectURL(tmpUrl);
+        }
+      }
+      return { mime, kind: isVideo ? 'video' : 'image' };
+    }
+
+    function arrayBufferToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      const chunk = 0x8000;
+      const parts = [];
+      for (let i = 0; i < bytes.length; i += chunk) {
+        parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + chunk)));
+      }
+      return btoa(parts.join(''));
+    }
+
+    async function uploadMediaFile(file, sendHost) {
+      const { mime, kind } = await validateMediaFile(file);
+      const ab = await file.arrayBuffer();
+      const b64 = arrayBufferToBase64(ab);
+      const chunkSize = 200_000;
+      const totalChunks = Math.ceil(b64.length / chunkSize);
+      const uploadId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      sendHost({
+        type: 'wallpaperStart',
+        id: uploadId,
+        name: String(file.name || `wallpaper.${kind === 'video' ? 'mp4' : 'png'}`).slice(0, 128),
+        mime,
+        totalChunks,
+      });
+      for (let i = 0; i < totalChunks; i++) {
+        sendHost({
+          type: 'wallpaperChunk',
+          id: uploadId,
+          index: i,
+          data: b64.slice(i * chunkSize, (i + 1) * chunkSize),
+        });
+      }
+      sendHost({ type: 'wallpaperCommit', id: uploadId });
+      return { mime, kind };
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      for (const fn of cleanup.splice(0)) {
+        try { fn(); } catch {}
+      }
+      removeLayer();
+      revokeUrl();
+      const rootEl = doc.documentElement;
+      rootEl.removeAttribute('data-codex-prism-wallpaper');
+      for (const prop of Array.from(rootEl.style)) {
+        if (prop.startsWith('--codex-prism-')) rootEl.style.removeProperty(prop);
+      }
+    }
+
+    return {
+      apply,
+      setMediaBlob,
+      getPreviewUrl,
+      getKind,
+      uploadMediaFile,
+      destroy,
+    };
+  }
+
+  root.__codexPrismWallpaperFactory = { mountWallpaperEngine };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
