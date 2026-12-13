@@ -147,3 +147,26 @@ test('wallpaper colors handle transparent, neutral, cold and warm media at both 
     assert.deepEqual(palette([10,120,240,0,220,100,20,255],light),palette([220,100,20,255],light));
   }
 });
+
+test('performance preferences are opt-in and independent of saved optical settings',()=>{
+  const before=normalizeConfig({liquidGlass:true,glassStrength:75,ripple:'all',motionLevel:'ultra'});
+  assert.equal(before.performanceMode,false);
+  assert.equal(before.reduceCodexMotion,false);
+  assert.equal(normalizeConfig({performanceMode:'0',reduceCodexMotion:'false'}).performanceMode,false);
+  for(const enabled of [{performanceMode:true},{reduceCodexMotion:true},{performanceMode:true,reduceCodexMotion:true}]){
+    const next=normalizeConfig({...before,...enabled});
+    assert.deepEqual(next,{...before,...enabled});
+    assert.deepEqual(normalizeConfig({...next,performanceMode:false,reduceCodexMotion:false}),before);
+  }
+});
+
+test('repeated daemon polls reuse only a matching runtime and settings snapshot',()=>{
+  const defaults=compileRuntimeBundle();
+  const repeat=compileRuntimeBundle(createDefaultConfig());
+  assert.equal(defaults.version,repeat.version);
+  assert.equal(defaults.script,repeat.script);
+  const changed=compileRuntimeBundle({performanceMode:true});
+  assert.equal(changed.version,defaults.version);
+  assert.ok(changed.script!==defaults.script && changed.script.includes('"performanceMode":true'));
+  assert.equal(compileRuntimeBundle().script,defaults.script);
+});

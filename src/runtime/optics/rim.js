@@ -34,7 +34,7 @@ const rimCore = (function (root) {
   function createPrismRimCanvasController({
     isDestroyed: dead, isDarkTheme: isDk, motionReduced: mRed, getMinFrameGapMs: gGap, getAmbientIntensity: gAmb, getAccentTone: gAcc,
     canMountRealCanvas: canCv, setAttrIfChanged: sA, runGuardedMut: gM, getActiveCrystalTrack: gTrk, setCrystalPointerClient: sCrys,
-    onPointerActivity: onAct, onComposerRimUpdate: onComp,
+    onPointerActivity: onAct, onComposerRimUpdate: onComp, isSuspended,
   }) {
     const ptr = { x: -9999, y: -9999 };
     let raf = 0, idleT = 0, drawAt = 0, pD = true, cacheAt = 0, rectAt = 0, brSig = '', wpPend = 0, dpx = -9999, dpy = -9999;
@@ -380,7 +380,7 @@ const rimCore = (function (root) {
         if (dead()) return;
         let ch = 0;
         for (const en of es) { const t = en?.target; if (!t) continue; const on = isVis(en.isIntersecting, en.boundingClientRect); if (spVis.get(t) !== on) { spVis.set(t, on); ch = 1; } }
-        if (ch) { pD = true; syncSp(0); }
+        if (ch) { pD = true; if (!isSuspended?.()) syncSp(0); }
       })) || null;
       return spIoI;
     };
@@ -499,7 +499,7 @@ const rimCore = (function (root) {
       if (aRd) { dpx = x; dpy = y; } else rstP();
       emitComp(compRim); armIdle();
     };
-    const schedRaf = () => { if (!raf && isFn(G.requestAnimationFrame)) raf = requestAnimationFrame(flushPtr); };
+    const schedRaf = () => { if (!raf && !isSuspended?.() && isFn(G.requestAnimationFrame)) raf = requestAnimationFrame(flushPtr); };
     const clrRaf = () => { if (raf) { isFn(G.cancelAnimationFrame) && cancelAnimationFrame(raf); raf = 0; } };
     const SB_SPLIT = '[data-app-shell-left-panel-appearance]', LAY_SEL = SB_SPLIT + ',[data-app-shell-main-pane]';
     const SB_SEL = 'aside,' + SB_SPLIT + ',[data-sidebar-navigation-root],#codex-prism-dock-host';
@@ -527,6 +527,7 @@ const rimCore = (function (root) {
     const ancOf = (a, b) => { if (!a || !b) return false; if (isFn(a.contains)) return a.contains(b); for (let c = b; c; c = c.parentElement) if (c === a) return true; return false; };
     const isRootT = (t, d, w) => !t || t === d || t === d?.documentElement || t === d?.body || t === w;
     const onScroll = alive((ev) => {
+      if (isSuspended?.()) { pD = true; return; }
       const t = ev?.target, d = getDoc(), w = winOf(d);
       if (!isRootT(t, d, w) && !pB.some((e) => ancOf(t, e?.box)) && !ancOf(t, oE?.box)) return;
       rstD(); if (!canDraw() || (!pB.length && !oE) || (!hasLitRim() && !oE && pB.every((e) => dis(e.box)))) return;

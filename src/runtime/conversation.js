@@ -5,10 +5,13 @@ function mountConversation() {
   let pane, composer, rim, layer, sky, glyphs, waves, gridKey;
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
-  let pointer = null, lastPointer = 0;
+  let pointer = null, lastPointer = 0, skyKey = '';
+  let holdUntil = 0, idleTimer = 0, scrollFooter, scrolled = false, pickerOpen = false;
+  let pendingScan = false, rimDirty = true, needsPaint = false;
+  const paused = () => pickerOpen || !!idleTimer;
   const host = doc.getElementById('root');
   const glass = mountLiquidGlass();
-  const controls = mountComposerControls();
+  const controls = mountComposerControls(open => { pickerOpen = open; if(open) hold(180); else resume(); });
   const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
   const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
@@ -16,7 +19,7 @@ function mountConversation() {
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
   function animate(el, frames, opts) {
-    if (!moving() || !el?.animate) return;
+    if (!moving() || config.reduceCodexMotion || paused() || !el?.animate) return;
     const anim = el.animate(frames, opts);
     active.add(anim);
     anim.onfinish = anim.oncancel = () => active.delete(anim);
@@ -30,12 +33,15 @@ function mountConversation() {
     }
   }
   function syncRim() {
-    if (!composer || !moving() || !config.intensity) return releaseRim();
+    if (!composer || !moving() || config.performanceMode || !config.intensity) {rimDirty=false;return releaseRim();}
+    if (rim && !rimDirty) return;
+    if (paused()) {rimDirty=true;return;}
+    rimDirty=false;
     if (!rim) {
       setAttr(composer, 'data-codex-prism-prism-box', 1);
       rim = rimCore.createPrismRimCanvasController({
         isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
-        motionReduced: () => !moving(), getMinFrameGapMs: () => motion() === 'ultra' ? 8 : 15,
+        motionReduced: () => !moving(), isSuspended:paused, getMinFrameGapMs: () => motion() === 'ultra' ? 16 : 32,
         getAmbientIntensity: () => config.intensity / 100, getAccentTone: spectrum,
         canMountRealCanvas: el => el === composer || el.hasAttribute('data-user-message-bubble'),
         setAttrIfChanged: setAttr, runGuardedMut: fn => fn(), onComposerRimUpdate: mascot.light,
@@ -51,9 +57,11 @@ function mountConversation() {
     glyphs?.dispose();
     layer?.remove();
     sky = glyphs = waves = layer = gridKey = pointer = null;
+    skyKey=''; needsPaint=false; wakeUntil=last=0;
   }
   function syncSky() {
-    const field = config.ripple === 'all' || (home && config.ripple === 'home');
+    const field = !config.performanceMode && (config.ripple === 'all' || (home && config.ripple === 'home'));
+    if (config.performanceMode && (sky || glyphs)) releaseSky();
     if (!pane || !config.enabled || config.intensity === 0 || (!config.ambientGlow && !field)) return releaseSky();
     if (!layer) {
       layer = doc.createElement('div');
@@ -61,9 +69,12 @@ function mountConversation() {
       layer.setAttribute('aria-hidden','true');
       pane.prepend(layer);
     }
-    layer.dataset.home = +home;
+    setAttr(layer,'data-home',+home);
+    if (config.performanceMode) return;
     const w = pane.clientWidth, h = pane.clientHeight;
-    if (!w || !h) return;
+    const key=[w,h,devicePixelRatio,home,field,config.ambientGlow].join('/');
+    if (!w || !h || skyKey===key) return;
+    skyKey=key;
     if (config.ambientGlow && !sky) {
       const cv = doc.createElement('canvas');
       cv.className = 'cp-horizon';
@@ -73,7 +84,7 @@ function mountConversation() {
       sky.dispose(); sky = null;
       layer.querySelector('.cp-horizon')?.remove();
     }
-    sky?.resize(w, Math.min(h, home ? 540 : 340), Math.min(1.25,devicePixelRatio));
+    sky?.resize(w, Math.min(h, home ? 540 : 340), Math.min(home ? 1 : .85, devicePixelRatio));
     sky?.invalidate();
     if (field && gridKey !== w + '/' + h) {
       const cols = Math.ceil(w / rippleCore.RIPPLE.cellWidth), rows = Math.ceil(h / rippleCore.RIPPLE.cellHeight);
@@ -91,13 +102,51 @@ function mountConversation() {
       layer.querySelector('.cp-runes')?.remove();
     }
     glyphs?.invalidate();
-    wake(360);
+    wake();
   }
 
-  // Paint once at rest. Focus, typing, a ripple or a response transition wake
-  // the renderer for a bounded interval. No permanent animation loop.
+  // Input must not start a WebGL burst. Only defer decorative work. Native
+  // events, IME composition, scroll position and the caret stay synchronous.
+  function hold(ms) {
+    holdUntil=Math.max(holdUntil,performance.now()+ms);
+    if (idleTimer) return;
+    if (frameId && !last) needsPaint=true;
+    cancelAnimationFrame(frameId); frameId=0; wakeUntil=0;
+    rim?.cancelPendingRaf();
+    idleTimer=setTimeout(resume,ms);
+  }
+  function endScroll(){
+    scrollFooter?.removeAttribute('data-cp-scrolling');
+    composer?.removeAttribute('data-cp-scrolling');
+    scrollFooter=null; scrolled=false;
+  }
+  function resume() {
+    clearTimeout(idleTimer); idleTimer=0;
+    if(disposed) return;
+    const remaining=holdUntil-performance.now();
+    if(remaining>1){idleTimer=setTimeout(resume,remaining);return;}
+    if(scrolled) endScroll();
+    if(pickerOpen) return;
+    if(pendingScan || rimDirty) scheduleScan();
+    if(needsPaint) wake();
+  }
+  function scroll(ev) {
+    const node=ev.target;
+    if(!composer || !pane || !config.enabled || config.performanceMode || composer.contains(node) ||
+        (node!==doc && !pane.contains(node) && !node.contains?.(pane))) return;
+    if(!scrolled) {
+      scrolled=true;
+      scrollFooter=composer.closest('[data-thread-scroll-footer]')?.parentElement;
+      scrollFooter?.setAttribute('data-cp-scrolling','');
+      composer.setAttribute('data-cp-scrolling','');
+      if(rim) rimDirty=true;
+    }
+    hold(145);
+  }
   function wake(duration = 0) {
-    if (!layer || doc.hidden || disposed) return;
+    if (!layer || doc.hidden || disposed || config.performanceMode) return;
+    if (paused()) {needsPaint=true;return;}
+    needsPaint=false;
     if (moving() && doc.hasFocus()) wakeUntil = Math.max(wakeUntil, performance.now() + duration);
     if (!frameId) frameId = requestAnimationFrame(draw);
   }
@@ -135,7 +184,7 @@ function mountConversation() {
     if (!still) wake();
   }
   function onPointer(ev) {
-    if (!moving() || !pane || !config.enabled) return;
+    if (!moving() || !pane || !config.enabled || paused() || config.performanceMode) return;
     const press = ev.type === 'pointerdown';
     if (!press) { rim?.onPointerMove(ev); glass.move(ev); }
     if (!pane.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
@@ -162,7 +211,8 @@ function mountConversation() {
     const next = visible.find(el => el.contains(doc.activeElement)) || visible.at(-1);
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
     const same = next && composer === next;
-    if (composer !== next) { releaseRim(); composer = next; }
+    pendingScan=false;
+    if (composer !== next) { endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
     if (pane !== main) { releaseSky(); pane = main; }
     const targets = new Set([...candidates, ...(pane ? [pane] : [])]);
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
@@ -188,6 +238,7 @@ function mountConversation() {
     if (!moving()) for (const anim of active) anim.cancel();
   }
   function scheduleScan() {
+    if (scrolled && composer?.isConnected) {pendingScan=true;return;}
     if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
   }
   const observer = new MutationObserver(changes => {
@@ -195,15 +246,19 @@ function mountConversation() {
     let count = 0;
     for (const change of changes) {
       if (change.type === 'attributes') {
-        if (change.attributeName !== 'aria-label' || composer?.contains(change.target)) scheduleScan();
+        if (change.attributeName !== 'aria-label' || (composer?.contains(change.target) &&
+            (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleScan();
         continue;
       }
       if (composer && (!composer.isConnected || (composer.contains(change.target) &&
           [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl) || node.querySelector(stopControl)))))) scheduleScan();
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
-        if (el.matches(watchFor) || el.querySelector(watchFor) || (composer?.contains(el) && el.matches('button'))) scheduleScan();
-        if (moving() && streaming && count < 4 && el.matches(liveBlock) && pane?.contains(el) && !el.closest('[data-app-shell-active-page="false"]')) {
+        if (el.matches(watchFor) || el.querySelector(watchFor)) {
+          if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
+          scheduleScan();
+        }
+        if (moving() && !config.reduceCodexMotion && !paused() && streaming && count < 4 && el.matches(liveBlock) && pane?.contains(el) && !el.closest('[data-app-shell-active-page="false"]')) {
           animate(el,[{opacity:.35,translate:'0 3px'},{opacity:1,translate:'0 0'}],
             { duration:motion()==='ultra'?300:190, delay:count++ * 22, easing:'cubic-bezier(.22,1,.36,1)' });
           wake(480);
@@ -214,6 +269,7 @@ function mountConversation() {
   observer.observe(host, { childList:true, subtree:true, attributes:true, attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status','data-final-response','data-turn-error','data-response-error'] });
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
+    if(ev.target.closest?.('[data-selected-reasoning-effort],[data-model-picker-view-toggle]')) { hold(260);return; }
     onPointer(ev);
     const button = ev.target.closest('button');
     if (motion() === 'ultra' && button && composer?.contains(button)) {
@@ -221,9 +277,11 @@ function mountConversation() {
     }
   }, {passive:true});
   for (const event of ['focusin','focusout']) listen(doc,event,ev => {
-    if (ev.target.closest?.(composerSel)) scheduleScan();
+    if (composer?.contains(ev.target)) focused=event==='focusin';
+    else if (ev.target.closest?.(composerSel)) scheduleScan();
   });
-  listen(doc,'input',ev => { if (composer?.contains(ev.target)) wake(770); });
+  listen(doc,'input',ev => { if (composer?.contains(ev.target)) hold(180); },{capture:true});
+  listen(doc,'scroll',scroll,{capture:true,passive:true});
   listen(win,'resize',scheduleScan);
   listen(win,'focus',scheduleScan);
   listen(doc,'visibilitychange', () => {
@@ -231,10 +289,11 @@ function mountConversation() {
     else scheduleScan();
   });
   return {
-    apply() { cancelAnimationFrame(rescanId); scan(); },
+    apply() { cancelAnimationFrame(rescanId); rimDirty=true; skyKey=''; scan(); },
     tintChanged() { rim?.refreshWpSpec(); sky?.invalidate(); glyphs?.invalidate(); wake(280); },
     destroy() {
       cancelAnimationFrame(rescanId);
+      clearTimeout(idleTimer); endScroll();
       resize.disconnect(); observer.disconnect();
       for (const anim of active) anim.cancel();
       controls.destroy(); tasks.destroy(); glass.destroy(); releaseRim(); releaseSky();

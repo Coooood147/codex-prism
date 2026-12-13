@@ -330,7 +330,7 @@ html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-com
       linear-gradient(128deg,#ffffff9c,transparent 16%,transparent 68%,color-mix(in srgb,var(--cp-tint) 46%,transparent) 92%,#ffffff47);
   }
 }
-html[data-codex-prism-glass="1"]:not([data-codex-prism-bubble="classic"]) #root :is([data-user-message-bubble],.bg-user-message) {
+html[data-codex-prism-glass="1"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-bubble="classic"]) #root :is([data-user-message-bubble],.bg-user-message) {
   backdrop-filter:blur(13px) saturate(1.18);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 23%,var(--cp-line)),inset 0 1px 1px #ffffff2b,0 7px 22px -10px var(--cp-shade);
 }
@@ -338,3 +338,45 @@ html[data-codex-prism-glass="1"]:not([data-codex-prism-wallpaper="1"]) {
   --cp-bubble:color-mix(in srgb,color-mix(in oklab,var(--cp-tint) 18%,var(--cp-card)) 76%,transparent);
 }
 @media(prefers-reduced-motion:reduce) { .cp-glass-light::before { transition:none; } }
+
+/* Avoid recompositing two stacked filters over the moving transcript. */
+html[data-codex-prism-enabled="1"] #root [data-app-action-timeline-scroll] > [data-cp-scrolling]:has(> [data-thread-scroll-footer])::before {
+  backdrop-filter:none!important;
+  background:linear-gradient(transparent,color-mix(in srgb,var(--cp-bg) 70%,transparent))!important;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass][data-cp-scrolling] {
+  backdrop-filter:none!important;
+  background-color:color-mix(in srgb,var(--cp-card) 96%,transparent)!important;
+}
+
+/* Keep optical effects off continuously scrolling surfaces when requested.
+   No changes to scrolling, keyboard handling, the editor or progress icons. */
+html[data-codex-prism-perf-mode="performance"] {
+  & #root :is([data-app-shell-left-panel-appearance],[data-app-shell-fade],[data-composer-surface-variant],[data-user-message-bubble],.bg-user-message) {
+    backdrop-filter:none!important;
+  }
+  & #root [data-composer-surface-variant] {
+    background:linear-gradient(130deg,color-mix(in srgb,var(--cp-tint) 6%,transparent),transparent 55%),
+      color-mix(in srgb,var(--cp-card) 96%,transparent)!important;
+  }
+  & #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer])::before {
+    backdrop-filter:none!important;
+    background:linear-gradient(transparent,var(--cp-bg))!important;
+  }
+  & .cp-atmosphere {
+    background:radial-gradient(ellipse 64% 220px at 50% 100%,color-mix(in srgb,var(--cp-tint) calc(21% * var(--codex-prism-intensity)),transparent),transparent);
+  }
+}
+html[data-codex-prism-reduce-codex-motion="1"] {
+  & #root :is(.sidebar-item,[data-app-shell-left-panel-appearance],[data-app-shell-main-pane],
+      [data-app-shell-main-surface],[data-app-shell-active-page],[data-app-shell-fade],
+      [data-turn-transcript],[data-live-response-surface],[data-user-message-bubble],
+      [data-composer-surface-variant],[data-composer-trailing-controls] button),
+  & :is([role="menu"],[role="listbox"],[role="tooltip"],[role="menuitem"],[role="menuitemradio"],
+      [data-model-picker-view],[data-model-picker-list],[data-model-picker-view-toggle]) {
+    transition-duration:0s!important; transition-delay:0s!important;
+    animation-duration:1ms!important; animation-delay:0s!important;
+  }
+  & #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer])::before,
+  & #root :is([data-app-shell-fade],[data-user-message-bubble],.bg-user-message) {backdrop-filter:none!important;}
+}

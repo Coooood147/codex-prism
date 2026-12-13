@@ -118,7 +118,7 @@ function mountMascotCompanion() {
   listen(doc, 'compositionend', type, { capture:true });
   listen(doc, 'click', ev => {
     if (ev.target.closest?.('[data-markdown-copy]')) notify('code-copied');
-    if (ev.target.closest?.('[data-selected-reasoning-effort]')) notify('model-shift');
+    if (ev.target.closest?.('[data-model-picker-list] [role="menuitemradio"]:not([aria-checked="true"])')) notify('model-shift');
   }, { capture:true });
   return {
     apply, notify, avoidDock, previewTask, destroy: release,

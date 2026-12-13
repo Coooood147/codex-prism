@@ -1,8 +1,9 @@
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * Keep native editing, removal, slider and model actions. Observe only the
  * visible composer and the tooltip that its context gauge actually describes. */
-function mountComposerControls() {
-  let box, meter, tip, strip, lastTile, frame=0, railDirty=false;
+function mountComposerControls(onPicker) {
+  let expanded=false;
+  let box, meter, tip, strip, frame=0, railDirty=false;
   const traySel='[data-composer-attachments]';
   const tileSel='[class~="group/composer-attachment"],[data-composer-attachment],.composer-attachment-surface';
   const controls='[data-composer-trailing-controls],[data-selected-reasoning-effort]';
@@ -29,6 +30,8 @@ function mountComposerControls() {
   }
   function gauge() {
     const model=box.querySelector('[data-selected-reasoning-effort],[data-composer-navigation-target="reasoning"]');
+    const open=model?.getAttribute('aria-expanded')==='true';
+    if (open!==expanded) {expanded=open;onPicker(open);}
     const trigger=model?.parentElement?.querySelector('span[aria-label]:has(svg circle[stroke-dasharray])') ||
       box.querySelector('[aria-label^="上下文用量"],[aria-label^="Context usage" i],[data-context-usage]');
     if (meter!==trigger) {
@@ -88,8 +91,9 @@ function mountComposerControls() {
       return n;
     }))];
     const tail=tiles.at(-1);
-    const added=tail && tail!==lastTile;
-    lastTile=tail;
+    // A removal or a responsive resize can change the last visible card
+    // without adding a new attachment. Preserve the user's scroll position.
+    const added=tail && !marked.has(tail);
     // Width measurements must start from the host's own boxes after removal.
     clearRail();
     if(!tail) {
@@ -166,7 +170,7 @@ function mountComposerControls() {
     box?.removeEventListener('focusin',focus);
     meter?.removeAttribute('data-cp-context');
     clearRail();unmarkTip();
-    box=meter=strip=lastTile=null;
+    box=meter=strip=null;expanded=false;
   }
   function apply(next) {
     if (box===next) return;
@@ -174,7 +178,7 @@ function mountComposerControls() {
     if(!next) return;
     box=next;
     railDirty=true;
-    changes.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-describedby','aria-label','data-visible-attachments']});
+    changes.observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-describedby','aria-label','aria-expanded','data-visible-attachments']});
     resize.observe(box);
     box.addEventListener('focusin',focus);
     update();

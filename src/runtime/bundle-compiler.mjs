@@ -53,5 +53,11 @@ export function compileRuntimeBundle(initialConfig = createDefaultConfig()) {
     lastTemplate = { version, body: body.replace('__VERSION__', version) };
   }
   const cfg = JSON.stringify(normalizeConfig(initialConfig));
-  return { version: lastTemplate.version, script: lastTemplate.body.replace('__CONFIG__', () => cfg) };
+  // Polls normally see the same settings and version. Keep a single compiled
+  // string until either changes, instead of copying the whole UI every tick.
+  if (lastTemplate.config !== cfg) {
+    lastTemplate.config = cfg;
+    lastTemplate.script = lastTemplate.body.replace('__CONFIG__', () => cfg);
+  }
+  return { version: lastTemplate.version, script: lastTemplate.script };
 }

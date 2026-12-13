@@ -199,6 +199,7 @@ function wallpaperView(ui) {
   ];
 }
 function motionView() {
+  const light=text('Prism 轻量模式','Lightweight Prism'), reduce=text('简化 Codex 动效','Reduce Codex motion');
   const caretTitle=text('平滑光标','Smooth caret'),liga=text('代码连字','Code ligatures');
   function font(key,label,sample) {
     const preview = el('p','font-sample',sample);
@@ -221,6 +222,11 @@ function motionView() {
       segments('motion',[['off',text('关闭','Off')],['reduced',text('轻微','Minimal')],['smooth',text('顺滑','Smooth')],['ultra',text('灵动','Ultra')]],config.motionLevel,v=>patchConfig({motionLevel:v}),'wide'),
       line(caretTitle,toggle(caretTitle,config.smoothCaret,v=>patchConfig({smoothCaret:v}))),
       !moving() && note(text('轻微、关闭或系统减少动态效果时，使用原生光标。','Minimal, Off and reduced motion use the native caret.'))),
+    card(heading(text('性能','Performance')),
+      line(light,toggle(light,config.performanceMode,v=>patchConfig({performanceMode:v}))),
+      note(text('保留主题、光标和伙伴。使用静态光晕，暂停折射、动态边光和字符波纹。','Keep the theme, caret and pets. Use static lighting and pause refraction, moving rims and ripples.')),
+      line(reduce,toggle(reduce,config.reduceCodexMotion,v=>patchConfig({reduceCodexMotion:v}))),
+      note(text('精简侧栏、对话和菜单的过渡效果，保留进度提示。','Simplify sidebar, chat and menu transitions. Progress indicators remain active.'))),
     font('uiFont',text('界面字体','Interface font'),text('光线穿过棱镜 Aa 0123','Light through glass Aa 0123')),
     font('codeFont',text('代码字体','Code font'),'const hue = x => x * 360'),
     line(liga,toggle(liga,config.codeLigatures,v=>patchConfig({codeLigatures:v}))),

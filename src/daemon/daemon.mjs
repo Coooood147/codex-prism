@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CdpSession, listEligiblePages } from '../cdp/transport.mjs';
+import { CdpSession, HOST_BINDING_NAME, listEligiblePages } from '../cdp/transport.mjs';
 import {
   ALLOWED_IMAGE_MIMES,
   ALLOWED_VIDEO_MIMES,
@@ -352,8 +352,13 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
             }
           } else {
             try {
-              await entry.session.ensureBinding();
-              const liveVer = await entry.session.evaluate('window.__codexPrismVersion || ""', { timeoutMs: 3000 });
+              // A page installation already registers the binding. Check it
+              // alongside the version and reinstall only after a navigation
+              // that dropped the binding or a renderer update.
+              const liveVer = await entry.session.evaluate(
+                `typeof window[${JSON.stringify(HOST_BINDING_NAME)}] === "function" && window.__codexPrismVersion || ""`,
+                { timeoutMs: 3000 }
+              );
               if (liveVer !== bundleVersion) {
                 entry.attaching = true;
                 await entry.session.installOnNewDocument(bundleScript);

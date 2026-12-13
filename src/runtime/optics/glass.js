@@ -3,7 +3,7 @@
  * R and G store the offset along the local surface normal. A neutral centre
  * avoids magnifying text as it scrolls underneath the composer. */
 function lensMap(w,h,radius) {
-  const scale=Math.min(1,720/w,300/h);
+  const scale=Math.min(1,512/w,192/h);
   const width=Math.max(2,Math.round(w*scale)), height=Math.max(2,Math.round(h*scale));
   const canvas=doc.createElement('canvas');
   canvas.width=width; canvas.height=height;
@@ -34,6 +34,8 @@ function lensMap(w,h,radius) {
 function mountLiquidGlass() {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
+  const maps=new Map();
+  let pending=0;
   const reduced=win.matchMedia('(prefers-reduced-transparency: reduce)');
   const node=(name,attrs)=>{
     const n=doc.createElementNS(ns,name);
@@ -57,6 +59,7 @@ function mountLiquidGlass() {
     specular.style.removeProperty('--cp-hot');
   }
   function release(){
+    clearTimeout(pending); pending=0;
     resetLight();
     // History navigation may clone the decorated editor before hiding it.
     if (box || svg) {
@@ -70,8 +73,22 @@ function mountLiquidGlass() {
     specular?.remove(); svg?.remove();
     box=specular=svg=image=displacement=null; geometry='';
   }
+  function refreshMap(w,h,radius,key){
+    pending=0;
+    if(!box?.isConnected || geometry!==key || disposed) return;
+    try {
+      if(!svg?.isConnected) build();
+      const src=maps.get(key) || lensMap(w,h,radius);
+      if(!src) return;
+      if(!maps.has(key) && maps.size>=4) maps.delete(maps.keys().next().value);
+      maps.set(key,src);
+      if(image.getAttribute('href')!==src) image.setAttribute('href',src);
+      setAttr(displacement,'scale',(config.glassStrength/100*22).toFixed(2));
+      setAttr(box,'data-cp-glass','lens');
+    } catch { /* Keep frosted glass if SVG filters are unavailable. */ }
+  }
   function apply(next) {
-    const on=config.enabled && config.liquidGlass && config.glassStrength>0 && !reduced.matches;
+    const on=config.enabled && !config.performanceMode && config.liquidGlass && config.glassStrength>0 && !reduced.matches;
     setAttr(de,'data-codex-prism-glass',on?'1':null);
     if (!on || !next) return release();
     const power=config.glassStrength/100;
@@ -91,17 +108,15 @@ function mountLiquidGlass() {
     if (w<4 || h<4) return;
     const key=[w,h,radius].join('/');
     if (geometry!==key) {
+      const initial=!geometry;
       geometry=key;
-      setAttr(box,'data-cp-glass','frost');
+      clearTimeout(pending); pending=0;
+      if (initial) setAttr(box,'data-cp-glass','frost');
       if (CSS.supports('backdrop-filter','url("#'+id+'")')) {
-        try {
-          if (!svg?.isConnected) build();
-          const src=lensMap(w,h,radius);
-          if(src) {
-            image.setAttribute('href',src);
-            setAttr(box,'data-cp-glass','lens');
-          }
-        } catch { /* Keep frosted glass if SVG filters are unavailable. */ }
+        // Reuse the prior lens while the editor is animating to its new size.
+        // Encode only the final rectangle after a burst of resize notifications.
+        if(initial || maps.has(key)) refreshMap(w,h,radius,key);
+        else pending=setTimeout(()=>refreshMap(w,h,radius,key),180);
       }
     }
     if (displacement) setAttr(displacement,'scale',(power*22).toFixed(2));
@@ -126,5 +141,5 @@ function mountLiquidGlass() {
   listen(win,'blur',resetLight);
   listen(doc,'pointerleave',resetLight);
   listen(reduced,'change',()=>effects?.apply());
-  return {apply,move,destroy:release};
+  return {apply,move,destroy(){release();maps.clear();}};
 }

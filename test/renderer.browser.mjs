@@ -472,9 +472,20 @@ test('six image cards fit, later attachments auto-reveal, and native delete butt
   await page.setViewportSize({width:660,height:720});
   await page.waitForTimeout(120);
   await page.evaluate(()=>window.addTiles(3));
-  await page.waitForFunction(()=>document.querySelector('[data-cp-rail]').scrollLeft>0,null,{timeout:1600});
+  await page.waitForFunction(()=>{
+    const rail=document.querySelector('[data-cp-rail]');
+    return rail.lastElementChild.hasAttribute('data-cp-tile') && rail.scrollLeft>0;
+  },null,{timeout:1600});
   await verify();
   assert.equal(await page.locator('.tile').count(),7);
+  // Removing a tail card must not be mistaken for appending a new one.
+  // The preceding scroll offset can be nonzero before our observer runs.
+  await page.locator('[data-cp-rail]').evaluate(el=>{
+    el.scrollLeft=0;
+    el.lastElementChild.remove();
+  });
+  await page.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok()))));
+  assert.equal(await page.locator('[data-cp-rail]').evaluate(el=>el.scrollLeft),0);
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('[data-cp-tile],[data-cp-remove],[data-cp-rail],[data-cp-thumb]').count(),0);
 });
@@ -499,4 +510,144 @@ test('a separately wrapped remove button stays inside its own preview',async t=>
   }),true);
   await last.locator('[aria-label]').click({timeout:1500});
   assert.equal(await page.locator('.slot').count(),5);
+});
+
+test('localized context usage clears the heading and the picker animates as a single list',async t=>{
+  const page=await controls(t);
+  await page.evaluate(()=>{
+    document.querySelector('#context>div').innerHTML='<span>背景信息窗口:</span><span>36% 已用（剩余 64%）</span>已用 93k 标记，共 258k';
+    document.querySelector('.icon-xs').setAttribute('aria-label','上下文用量：36%');
+    const list=document.querySelector('[data-model-picker-list]');
+    list.innerHTML+='<div role="menuitemradio" aria-checked="false">Option</div>'.repeat(30);
+  });
+  await page.waitForTimeout(300);
+  // Collapse the desktop sidebar at phone widths just as the host does.
+  // Otherwise the fixture leaves a zero-width composer and detaches its tooltip.
+  await page.addStyleTag({content:'@media(max-width:500px){aside{display:none}}'});
+  for(const width of [1366,240]){
+    await page.setViewportSize({width,height:720});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    assert.ok(await page.locator('[data-composer-surface-variant]').evaluate(el=>el.offsetWidth>90));
+    const metrics=await page.evaluate(()=>{
+      const el=document.querySelector('#context'),a=el.querySelector('span'),b=a.nextElementSibling;
+      const rect=span=>{ const r=document.createRange();r.selectNodeContents(span);return r.getBoundingClientRect(); };
+      const ar=rect(a),br=rect(b);
+      return {gap:Math.round(br.left-ar.right),below:br.top>=ar.bottom,overflow:el.scrollWidth-el.clientWidth,
+        layer:getComputedStyle(document.querySelector('#models')).backdropFilter,
+        items:[...document.querySelectorAll('[role=menuitemradio]')].filter(e=>getComputedStyle(e).animationName!=='none').length};
+    });
+    assert.ok((metrics.gap>=10 || metrics.below) && !metrics.overflow,JSON.stringify(metrics));
+    assert.equal(metrics.items,0);
+    assert.equal(metrics.layer,'none');
+  }
+});
+
+test('typing, swapping send and opening the model picker do not restart the horizon or rescan the shell',async t=>{
+  const page=await fixture(t,{ambientGlow:true,motionLevel:'ultra',ripple:'off'});
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.insertAdjacentHTML('beforeend','<div data-composer-trailing-controls><button data-selected-reasoning-effort>Max</button><button aria-label="Voice">○</button></div>');
+    document.querySelector('.ProseMirror').focus();
+  });
+  await page.waitForTimeout(900);
+  await page.evaluate(()=>{
+    window.counts={scans:0,draws:0,encodes:0};
+    const root=document.getElementById('root'),query=root.querySelectorAll;
+    root.querySelectorAll=function(s){if(s==='[data-composer-surface-variant]') counts.scans++;return query.call(this,s)};
+    for(const [proto,key] of [[WebGL2RenderingContext.prototype,'drawArrays'],[CanvasRenderingContext2D.prototype,'clearRect']]){
+      const prev=proto[key];proto[key]=function(...args){if(this.canvas.matches?.('.cp-horizon')) counts.draws++;return prev.apply(this,args)};
+    }
+    const png=HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL=function(...args){counts.encodes++;return png.apply(this,args)};
+  });
+  await page.keyboard.insertText('你');
+  await page.evaluate(()=>{
+    const node=document.querySelector('[data-composer-trailing-controls]');
+    node.lastElementChild.outerHTML='<button aria-label="发送">↑</button>';
+    node.firstElementChild.focus();
+    node.firstElementChild.setAttribute('aria-expanded','true');
+  });
+  await page.waitForTimeout(220);
+  assert.deepEqual(await page.evaluate(()=>window.counts),{scans:0,draws:0,encodes:0});
+});
+
+test('lightweight optics and Codex transitions can be toggled independently without losing settings',async t=>{
+  const page=await fixture(t,{performanceMode:true,ripple:'all',mascot:{enabled:true,group:'solo'}});
+  const state=()=>page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    return {glass:!!document.querySelector('#codex-prism-lens-defs'),canvases:document.querySelectorAll('.cp-atmosphere canvas,.cp-prism-rim-cv').length,
+      light:document.documentElement.dataset.codexPrismPerfMode,pet:!!document.querySelector('#codex-prism-mascot-host'),
+      blur:getComputedStyle(box).backdropFilter,fade:getComputedStyle(document.querySelector('.sidebar-item')).transitionDuration};
+  });
+  await page.evaluate(()=>document.querySelector('aside').innerHTML='<button class="sidebar-item" style="transition:background 350ms">Item</button>');
+  assert.deepEqual(await state(),{glass:false,canvases:0,light:'performance',pet:true,blur:'none',fade:'0.35s'});
+  await page.locator('.ProseMirror').focus();
+  await page.waitForSelector('[data-codex-prism-caret-visible]',{timeout:1800});
+  await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({reduceCodexMotion:true}));
+  await page.waitForSelector('#codex-prism-lens-defs',{state:'attached',timeout:1800});
+  const regular=await state();
+  assert.ok(regular.glass && regular.canvases>0 && regular.fade==='0s',JSON.stringify(regular));
+  await page.evaluate(cfg=>window.__codexPrismApplyHostState(cfg,false),normalizeConfig({enabled:false,performanceMode:true,reduceCodexMotion:true}));
+  assert.equal((await state()).fade,'0.35s');
+  assert.equal((await state()).light,undefined);
+});
+
+test('scrolling the transcript drops both backdrop filters and restores them after settling',async t=>{
+  const page=await fixture(t,{ambientGlow:true,liquidGlass:true});
+  const state=()=>page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]'),footer=document.querySelector('.host-footer');
+    return {lens:getComputedStyle(box).backdropFilter,footer:getComputedStyle(footer,'::before').backdropFilter};
+  });
+  const before=await state();
+  assert.match(before.lens,/codex-prism-lens/);
+  assert.match(before.footer,/blur/);
+  await page.evaluate(()=>{
+    const scroller=document.querySelector('[data-app-action-timeline-scroll]');
+    scroller.style.cssText='height:400px;overflow:auto';
+    scroller.insertAdjacentHTML('afterbegin','<div style="height:2200px"></div>');
+    scroller.scrollTop=480;
+  });
+  await page.waitForSelector('[data-cp-scrolling]',{state:'attached',timeout:1700});
+  assert.deepEqual(await state(),{lens:'none',footer:'none'});
+  await page.waitForSelector('[data-cp-scrolling]',{state:'detached',timeout:1700});
+  assert.deepEqual(await state(),before);
+  assert.equal(await page.locator('[data-app-action-timeline-scroll]').evaluate(el=>el.scrollTop),480);
+});
+
+test('intermediate composer heights do not encode new lens maps and returning to a cached size reuses it',async t=>{
+  const page=await fixture(t,{intensity:0});
+  await page.evaluate(()=>{
+    const src=HTMLCanvasElement.prototype.toDataURL;window.encodes=0;
+    HTMLCanvasElement.prototype.toDataURL=function(...args){window.encodes++;return src.apply(this,args)};
+  });
+  const size=h=>page.locator('[data-composer-surface-variant]').evaluate((el,h)=>el.style.minHeight=h+'px',h);
+  for(const h of [113,127,154,170]){await size(h);await page.waitForTimeout(40)}
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(()=>window.encodes),1);
+  await size(98);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(()=>window.encodes),1);
+});
+
+test('native picker changes height once without stacking transitions and particle loops',async t=>{
+  const page=await controls(t);
+  const result=await page.evaluate(()=>{
+    const menu=document.querySelector('#models [data-model-picker-view]'), layer=menu.querySelector('[data-active]');
+    menu.dataset.transitionsReady='true';
+    menu.style.transition='height .32s ease';
+    layer.style.transition='opacity .18s ease,translate .32s ease';
+    const slider=menu.querySelector('[data-model-picker-power-slider]');
+    slider.innerHTML+='<div class="FastTrackParticles-test"><i class="FastTrackParticlePath-test" style="animation:cp-blink 2s infinite"></i></div>';
+    const find=node=>getComputedStyle(node);
+    return [find(menu).transitionDuration,find(layer).transitionDuration,find(slider.querySelector('i')).animationName,
+      find(layer.firstElementChild).animationName];
+  });
+  assert.deepEqual(result,['0s','0s','none','cp-choice-in']);
+  // Chromium expands a nested :has() parent into each selector below it.
+  // Verify the real stylesheet's structure instead of asserting a machine-
+  // specific frame time. A portal condition must stay on the surface alone.
+  const nested=await page.evaluate(()=>[...document.getElementById('codex-prism-styles').sheet.cssRules]
+    .filter(r=>r.selectorText?.includes('[role="menu"]:has(') && r.cssRules.length)
+    .map(r=>r.cssRules.length));
+  assert.deepEqual(nested,[]);
 });

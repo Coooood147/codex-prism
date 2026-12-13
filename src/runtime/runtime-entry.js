@@ -41,6 +41,8 @@ function applyAll(refreshDock = true) {
   const attrs = {
     enabled: +on, palette: config.darkPalette, 'light-preset': config.lightPreset,
     theme: mode(), skin: palette(), accent: config.accent, motion: motion(),
+    'perf-mode': config.performanceMode ? 'performance' : null,
+    'reduce-codex-motion': config.reduceCodexMotion ? '1' : null,
     corners: config.cornerStyle, bubble: config.bubbleStyle, glow: +(config.ambientGlow && config.intensity > 0),
     ligatures: +config.codeLigatures, 'ui-font': +(config.uiFont !== 'default'),
     'code-font': +(config.codeFont !== 'default'),

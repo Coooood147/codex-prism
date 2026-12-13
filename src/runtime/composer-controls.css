@@ -4,8 +4,7 @@ html[data-codex-prism-enabled="1"] {
   --cp-action-end:color-mix(in oklab,var(--cp-tint) 74%,var(--cp-ink));
   --cp-action:linear-gradient(141deg,var(--cp-action-end),var(--cp-tint) 72%);
   --cp-on-action:var(--cp-bg);
-  --cp-float:linear-gradient(125deg,color-mix(in srgb,var(--cp-tint) 8%,transparent),transparent 63%),
-    color-mix(in srgb,var(--cp-card) 96%,transparent);
+  --cp-float:color-mix(in srgb,var(--cp-card) 97%,var(--cp-ink));
   --cp-float-shadow:inset 0 0 0 1px var(--cp-line),inset 0 1px var(--cp-sheen),0 12px 30px -8px var(--cp-shade),0 2px 8px #0000000c;
   --cp-select:color-mix(in srgb,var(--cp-tint) 15%,transparent);
   --cp-fly:0ms;
@@ -76,20 +75,25 @@ html[data-codex-prism-enabled="1"] [data-cp-context] {
 html[data-codex-prism-enabled="1"] [role="tooltip"][data-cp-context-panel] {
   background:var(--cp-float)!important; color:var(--cp-ink)!important;
   box-shadow:var(--cp-float-shadow)!important; border-radius:14px!important;
-  padding:13px 15px!important; width:min(230px,92vw)!important; box-sizing:border-box;
+  padding:13px 15px!important; width:min(276px,calc(100vw - 20px))!important;
+  max-width:calc(100vw - 20px)!important; box-sizing:border-box;
   font-size:12px; line-height:18px; font-variant-numeric:tabular-nums;
+  /* The native second span includes a localized remaining percentage.
+     Let either label take a full row at narrow widths or large text sizes.
+     The anonymous token count follows the bar in normal flow. */
   & > div:first-child {
-    position:relative; display:block!important; width:100%!important; text-align:start!important;
-    color:var(--cp-muted,var(--cp-ink)); white-space:normal;
-    & > span:first-child { display:block; font-weight:600; color:var(--cp-ink); opacity:1!important; padding-right:72px; margin-bottom:20px; }
-    & > span:nth-child(2) { position:absolute; top:0;right:0; color:var(--cp-load);font-weight:600;opacity:1!important; }
-    &::before,&::after { content:"";position:absolute;left:0;right:0;top:25px;height:5px;border-radius:99px;pointer-events:none; }
-    &::before { background:color-mix(in srgb,var(--cp-ink) 11%,transparent); }
-    &::after {
-      width:var(--cp-usage); background:linear-gradient(90deg,color-mix(in srgb,var(--cp-load) 76%,var(--cp-ink)),var(--cp-load));
-      box-shadow:0 0 10px color-mix(in srgb,var(--cp-load) 18%,transparent);transform-origin:left;
+    display:flex!important; flex-flow:row wrap!important; align-items:baseline!important;
+    width:100%!important; min-width:0!important; gap:8px 12px!important; text-align:start!important;
+    color:var(--cp-muted,var(--cp-ink)); white-space:normal!important; overflow-wrap:anywhere;
+    & > span { min-width:0; opacity:1!important; white-space:normal!important; }
+    & > span:first-child { order:-3; font-weight:600; color:var(--cp-ink); }
+    & > span:nth-child(2) { order:-2; margin-inline-start:auto; font-weight:500; color:inherit; }
+    &::before {
+      content:""; order:-1; flex:0 0 100%; height:5px; border-radius:99px; pointer-events:none;
+      background:linear-gradient(90deg,var(--cp-load) var(--cp-usage),color-mix(in srgb,var(--cp-ink) 11%,transparent) var(--cp-usage));
     }
   }
+  &:is([data-cp-context-panel="near"],[data-cp-context-panel="high"]) > div:first-child > span:nth-child(2) {color:var(--cp-load);}
 }
 
 /* Preserve native popper coordinates, slider geometry and keyboard focus. */
@@ -99,6 +103,24 @@ html[data-codex-prism-enabled="1"] [role="menu"]:has([data-model-picker-view],[d
   border-radius:calc(var(--cp-radius) - 1px)!important;
   color:var(--cp-ink)!important;
   --slider-tick-foreground:var(--cp-tint);
+  backdrop-filter:none!important;
+}
+/* Keep :has() on the outer panel only. Nesting the entire slider and list
+   under it made Chromium recheck the portal on every style invalidation.
+   Let the host place the final menu once, without animating its height. */
+html[data-codex-prism-enabled="1"] [role="menu"][data-transitions-ready]:has([data-model-picker-view]),
+html[data-codex-prism-enabled="1"] [role="menu"] [data-transitions-ready]:has([data-model-picker-list]) {
+  transition:none!important;
+}
+html[data-codex-prism-enabled="1"] [role="menu"] {
+  & [data-model-picker-view][data-transitions-ready],
+  & [data-model-picker-view] [data-active],
+  & [data-transitions-ready] [class*="ModelListMotion-"],
+  & [data-transitions-ready] [class*="SliderTopRowMotion-"],
+  & [data-transitions-ready] [class*="SliderMotion-"] { transition:none!important; }
+  & [data-model-picker-power-slider] [class*="TrackParticle"] {
+    animation:none!important; will-change:auto!important; display:none!important;
+  }
   & [data-model-selection-label] { color:var(--cp-muted,var(--cp-ink)); }
   & [data-model-picker-view-toggle] {
     border-radius:10px; transition:background-color var(--cp-fly) ease;
@@ -127,39 +149,27 @@ html[data-codex-prism-enabled="1"] [role="menu"]:has([data-model-picker-view],[d
   }
   & [data-model-picker-list] [role="menuitemradio"] {
     color:var(--cp-ink)!important;
-    transition:background-color var(--cp-fly) ease,box-shadow var(--cp-fly) ease;
+    transition:background-color min(85ms,var(--cp-fly)) ease;
     &:not([aria-disabled="true"]):is([data-highlighted],:hover) { background-color:var(--cp-select)!important; }
     &:is([aria-checked="true"],[data-model-selected]:not([data-model-selected="false"])) {
-      background:linear-gradient(100deg,var(--cp-select),transparent 120%)!important;
-      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 23%,transparent);
+      background:var(--cp-select)!important;
+      box-shadow:none!important;
       color:color-mix(in srgb,var(--cp-tint) 76%,var(--cp-ink))!important;
     }
   }
 }
-@media not (prefers-reduced-transparency:reduce) {
-  html[data-codex-prism-glass="1"] :is([data-cp-context-panel],[role="menu"]:has([data-model-picker-view],[data-model-picker-list],[data-reasoning-slider])) {
-    backdrop-filter:blur(20px) saturate(1.24);
-  }
-}
-@keyframes cp-panel-in {
-  from { opacity:0; translate:0 var(--cp-offset,5px); scale:.98; }
-  to { opacity:1; translate:0 0; scale:1; }
-}
-@keyframes cp-gauge-fill { from {transform:scaleX(0)} to {transform:scaleX(1)} }
-@keyframes cp-choice-in { from {opacity:.25;translate:0 3px} to {opacity:1;translate:0 0} }
+/* Animate one layer per view. Repainting blurred rows individually competes
+   with the native transition and the slider's own indicator. */
+@keyframes cp-panel-in { from {opacity:.5;translate:0 var(--cp-offset,3px)} to {opacity:1;translate:0 0} }
+@keyframes cp-choice-in { from {opacity:.65;translate:0 3px} to {opacity:1;translate:0 0} }
+html[data-codex-prism-enabled="1"] [data-cp-context-panel] { backdrop-filter:none!important; }
 @media (prefers-reduced-motion:no-preference) {
-  html:is([data-codex-prism-motion="smooth"],[data-codex-prism-motion="ultra"]) {
+  html:is([data-codex-prism-motion="smooth"],[data-codex-prism-motion="ultra"]):not([data-codex-prism-reduce-codex-motion]) {
     & :is([role="tooltip"][data-cp-context-panel],[role="menu"]:has([data-model-picker-view],[data-model-picker-list],[data-reasoning-slider])):not([data-state="closed"]) {
-      transform-origin:var(--radix-popper-transform-origin,center bottom);
-      animation:cp-panel-in var(--cp-fly) cubic-bezier(.22,.83,.23,1) both!important;
-      &[data-side="bottom"] { --cp-offset:-5px; }
+      animation:cp-panel-in 120ms cubic-bezier(.18,.75,.2,1) both!important;
     }
-    & [data-cp-context-panel] > div:first-child::after { animation:cp-gauge-fill .36s cubic-bezier(.2,.75,.24,1) both; }
-    & [data-active="true"] > [data-model-picker-list] [role="menuitemradio"] {
-      animation:cp-choice-in var(--cp-fly) ease-out backwards;
-      &:nth-of-type(2) { animation-delay:18ms; }
-      &:nth-of-type(3) { animation-delay:36ms; }
-      &:nth-of-type(n+4) { animation-delay:54ms; }
-    }
+    & :is([role="menu"],[data-cp-context-panel])[data-side="bottom"] { --cp-offset:-3px; }
+    & [data-active="true"] > [data-model-picker-list],
+    & [data-active="true"] > [data-model-picker-power-slider] {animation:cp-choice-in 110ms ease-out backwards;}
   }
 }
