@@ -651,3 +651,73 @@ test('native picker changes height once without stacking transitions and particl
     .map(r=>r.cssRules.length));
   assert.deepEqual(nested,[]);
 });
+
+test('an empty composer aligns the caret with the first line on either side of a suggestion',async t=>{
+  const page=await editor(t);
+  await page.addStyleTag({content:`
+    .ProseMirror{font:14px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    .ProseMirror p.placeholder{position:relative;display:flow-root}
+    .placeholder::before{content:attr(data-placeholder);position:absolute;inset:0;white-space:nowrap}
+    .placeholder:has([data-cumberbatch])::before{content:none}
+    .ProseMirror [data-cumberbatch]{float:inline-start;width:100%;margin-inline-end:-100%}
+    .cumberbatch-content>p:last-child{display:inline}
+  `});
+  const ed=page.locator('.ProseMirror');
+  const snap=async()=>{
+    await caret(page);
+    return ed.evaluate(el=>{
+      const row=el.firstElementChild, area=row.getBoundingClientRect();
+      const mark=el.parentElement.querySelector('[data-codex-prism-caret-visible]')?.getBoundingClientRect();
+      const hint=row.querySelector('[data-cumberbatch]');
+      const css=hint?getComputedStyle(hint):getComputedStyle(row,'::before');
+      return {x:mark?.left-area.left,y:mark?.top-area.top,h:mark?.height,gap:parseFloat(css.paddingInlineStart),
+        height:el.parentElement.scrollHeight,offset:getSelection().anchorOffset};
+    });
+  };
+  const hint=async(offset,tall=false)=>{
+    await ed.evaluate((el,{offset,tall})=>{
+      el.innerHTML='<p class="placeholder" data-empty-paragraph="true" data-placeholder="输入消息"><br></p>';
+      const row=el.firstElementChild;
+      if(offset!==null){
+        const ghost=document.createElement('span');
+        ghost.setAttribute('contenteditable','false');
+        ghost.setAttribute('data-cumberbatch','');
+        ghost.innerHTML='<span class="cumberbatch-content"><p>试试另一种配色</p></span>';
+        if(tall)ghost.style.height='40px';
+        row.prepend(ghost);
+      }
+      getSelection().collapse(row,offset??0);
+      el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}));
+    },{offset,tall});
+    return snap();
+  };
+  for(const [offset,tall] of [[0,false],[1,false],[0,true],[null,false]]){
+    const pos=await hint(offset,tall);
+    assert.ok(pos.x===0 && pos.y===3 && pos.h===14 && pos.height===40,JSON.stringify(pos));
+    assert.equal(pos.offset,offset??0);
+    assert.ok(pos.gap>=2 && pos.gap<=4,JSON.stringify(pos));
+  }
+  // During IME composition the placeholder attributes may survive a commit.
+  await ed.evaluate(el=>{
+    const row=el.firstElementChild;
+    row.textContent='中文';
+    getSelection().collapse(row.firstChild,2);
+    el.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertCompositionText'}));
+  });
+  await page.waitForTimeout(190);
+  const typed=await snap();
+  assert.ok(typed.x>20 && Math.abs(typed.y-3)<=1,JSON.stringify(typed));
+  const cleared=await hint(0);
+  assert.equal(cleared.x,0);
+  assert.equal(cleared.y,3);
+  await hint(null);
+  const ime=await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition',{text:'ni',selectionStart:2,selectionEnd:2});
+  await page.waitForTimeout(185);
+  const active=await snap();
+  assert.ok(active.x>0 && active.h===14,JSON.stringify(active));
+  await ime.send('Input.imeSetComposition',{text:'',selectionStart:0,selectionEnd:0});
+  const cancelled=await snap();
+  assert.equal(await ed.textContent(),'');
+  assert.ok(cancelled.x===0 && cancelled.y===3 && cancelled.h===14,JSON.stringify(cancelled));
+});

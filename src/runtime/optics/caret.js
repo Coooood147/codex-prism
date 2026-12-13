@@ -283,6 +283,22 @@ const caretCore = (function (G) {
         return null;
       };
 
+      // An empty ProseMirror paragraph can hold a floated, full-width
+      // suggestion. The selection may sit on either side of that widget.
+      // Its bounds and its text are not the user's insertion point.
+      const row = ed.firstChild;
+      if (isCol && isEl(row) && row === ed.lastChild && row.matches('p[data-placeholder],p.placeholder,p[data-empty-paragraph="true"]')) {
+        const empty = [...row.childNodes].every(n => isBr(n) || (isTxt(n) && isBlankTxt(n)) ||
+          (isEl(n) && n.matches('[data-cumberbatch],img.ProseMirror-separator')));
+        if (empty) {
+          const line = rectOf(row);
+          if (line?.width > 0) {
+            const start = getComputedStyle(row).direction === 'rtl' ? line.right - 2 : line.left;
+            return { ...mkB(start, line.top, lineHeight), emptyHint: true };
+          }
+        }
+      }
+
       if (hasSel) {
         if (!isCol) return NO_BOX;
         if (range && ed.contains?.(range.startContainer)) {
@@ -416,7 +432,7 @@ const caretCore = (function (G) {
           if (center + line / 2 > hst + host.clientHeight + .5) reveal = center + line / 2 - host.clientHeight;
           else if (center - line / 2 < hst - .5) reveal = center - line / 2;
         }
-        list.push([ed, host, foc, ms, eHR, hCL, hG ? hG.ct : 0, hsl, hst, qEmp(ed, fn), scO, reveal]);
+        list.push([ed, host, foc, ms, eHR, hCL, hG ? hG.ct : 0, hsl, hst, ms?.emptyHint || qEmp(ed, fn), scO, reveal]);
       }
       return list;
     }

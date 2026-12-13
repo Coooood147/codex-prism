@@ -231,6 +231,13 @@ html[data-codex-prism-enabled="1"] :is([role="menu"],[role="listbox"]) {
 #root [contenteditable="true"][data-codex-prism-smooth-caret="1"] :not([contenteditable="false"]) {
   caret-color:transparent!important;
 }
+/* Reserve a narrow gap for the stem on hints only. The editable paragraph
+   never moves, so the first typed glyph still starts at its normal origin. */
+#root [data-codex-prism-smooth-caret="1"] > p:is([data-placeholder],.placeholder,[data-empty-paragraph="true"]):only-child::before,
+#root [data-codex-prism-smooth-caret="1"] > p:is([data-placeholder],.placeholder,[data-empty-paragraph="true"]):only-child [data-cumberbatch] {
+  box-sizing:border-box;
+  padding-inline-start:3px;
+}
 /* The rich-text frame gives *all* direct children a two-line minimum.
    This decoration must never contribute a second line to scrollHeight. */
 #root [data-codex-prism-caret-host] > .cp-smooth-caret {
