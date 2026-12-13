@@ -1,7 +1,7 @@
 /* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
  * Licensed under GPL-3.0-only
  */
-(function (root) {
+// Adapted for built-in scenes and a multi-image library, 2026-12-14.
   'use strict';
 
   const ALLOWED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif']);
@@ -15,6 +15,7 @@
     let dimEl = null;
     let objectUrl = null;
     let currentKind = 'none';
+    let currentFile = '';
     let pauseOnBlur = true;
     let activeEnabled = false;
     let destroyed = false;
@@ -26,7 +27,7 @@
     };
 
     function syncVideoPlayback() {
-      if (!mediaEl || currentKind !== 'video') return;
+      if (mediaEl?.tagName !== 'VIDEO') return;
       if (!activeEnabled || (pauseOnBlur && (doc.hidden || !doc.hasFocus()))) {
         try { mediaEl.pause(); } catch {}
       } else {
@@ -90,7 +91,9 @@
       rootEl.style.setProperty('--codex-prism-fit', wp.fit === 'contain' ? 'contain' : 'cover');
       rootEl.style.setProperty('--codex-prism-pos', wp.position || 'center');
 
-      activeEnabled = Boolean(cfg?.enabled !== false && wp.enabled && objectUrl && currentKind !== 'none');
+      const useScene = Boolean(wp.scene);
+      const ready = currentFile === wp.file && objectUrl && currentKind !== 'none';
+      activeEnabled = Boolean(cfg.enabled && wp.enabled && (useScene || ready));
       rootEl.setAttribute('data-codex-prism-wallpaper', activeEnabled ? '1' : '0');
 
       if (!activeEnabled) {
@@ -100,9 +103,10 @@
 
       const hostLayer = ensureLayer();
       if (!hostLayer) return;
-      const wantTag = currentKind === 'video' ? 'VIDEO' : 'IMG';
+      const wantTag = !useScene && currentKind === 'video' ? 'VIDEO' : 'IMG';
       if (!mediaEl || mediaEl.tagName !== wantTag) {
-        if (mediaEl) mediaEl.remove();
+        mediaEl?.pause?.();
+        mediaEl?.remove();
         mediaEl = doc.createElement(wantTag === 'VIDEO' ? 'video' : 'img');
         mediaEl.className = 'cp-wp-media';
         mediaEl.alt = '';
@@ -114,8 +118,10 @@
         }
         hostLayer.insertBefore(mediaEl, dimEl || null);
       }
-      if (mediaEl.src !== objectUrl) {
-        mediaEl.src = objectUrl;
+      const key = wp.scene || wp.file;
+      if (mediaEl.dataset.source !== key || (!useScene && mediaEl.src !== objectUrl)) {
+        mediaEl.dataset.source = key;
+        mediaEl.src = useScene ? sceneImage(wp.scene, true) : objectUrl;
       }
       syncVideoPlayback();
     }
@@ -123,6 +129,7 @@
     function setMediaBlob(blob, mime, cfg) {
       if (destroyed) return;
       revokeUrl();
+      currentFile = cfg.wallpaper.file;
       if (!blob) {
         currentKind = 'none';
         apply(cfg);
@@ -140,8 +147,8 @@
       apply(cfg);
     }
 
-    function getPreviewUrl() {
-      return objectUrl;
+    function getPreviewUrl(file) {
+      return file && file === currentFile ? objectUrl : null;
     }
 
     function getKind() {
@@ -160,20 +167,39 @@
       if (file.size <= 0 || file.size > maxBytes) {
         throw new Error(`File size must be under ${Math.round(maxBytes / (1024 * 1024))} MB.`);
       }
-      if (isImage) {
-        const tmpUrl = URL.createObjectURL(file);
-        try {
-          const img = new Image();
-          img.src = tmpUrl;
-          await img.decode();
-          if (!img.naturalWidth || img.naturalWidth * img.naturalHeight > 60_000_000) {
-            throw new Error('Image resolution exceeds 60 MP limit.');
+      const url = URL.createObjectURL(file);
+      const source = doc.createElement(isImage ? 'img' : 'video');
+      let timer;
+      try {
+        if (isImage) {
+          source.src = url;
+          await source.decode();
+          if (!source.naturalWidth || source.naturalWidth * source.naturalHeight > 60_000_000) {
+            throw new Error('Image exceeds 60 MP.');
           }
-        } finally {
-          URL.revokeObjectURL(tmpUrl);
+        } else {
+          source.muted = true;
+          await new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error('Video timed out')), 10000);
+            source.onloadeddata = resolve;
+            source.onerror = () => reject(new Error('Video decode failed.'));
+            source.src = url;
+          });
         }
+        const cv = doc.createElement('canvas');
+        cv.width = 192;
+        cv.height = 108;
+        const width = source.naturalWidth || source.videoWidth;
+        const height = source.naturalHeight || source.videoHeight;
+        const scale = Math.max(cv.width / width, cv.height / height);
+        cv.getContext('2d').drawImage(source, (192-width*scale)/2, (108-height*scale)/2, width*scale, height*scale);
+        const thumb = cv.toDataURL('image/jpeg', .65).split(',')[1];
+        return { mime, kind: isVideo ? 'video' : 'image', thumb };
+      } finally {
+        clearTimeout(timer);
+        source.removeAttribute('src');
+        URL.revokeObjectURL(url);
       }
-      return { mime, kind: isVideo ? 'video' : 'image' };
     }
 
     function arrayBufferToBase64(buf) {
@@ -187,20 +213,21 @@
     }
 
     async function uploadMediaFile(file, sendHost) {
-      const { mime, kind } = await validateMediaFile(file);
+      const { mime, kind, thumb } = await validateMediaFile(file);
       const ab = await file.arrayBuffer();
       const b64 = arrayBufferToBase64(ab);
       const chunkSize = 200_000;
       const totalChunks = Math.ceil(b64.length / chunkSize);
       const uploadId = `wp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-      sendHost({
+      if (!sendHost({
         type: 'wallpaperStart',
+        thumb,
         id: uploadId,
         name: String(file.name || `wallpaper.${kind === 'video' ? 'mp4' : 'png'}`).slice(0, 128),
         mime,
         totalChunks,
-      });
+      })) throw new Error('offline');
       for (let i = 0; i < totalChunks; i++) {
         sendHost({
           type: 'wallpaperChunk',
@@ -220,6 +247,7 @@
         try { fn(); } catch {}
       }
       removeLayer();
+      sceneCache.clear();
       revokeUrl();
       const rootEl = doc.documentElement;
       rootEl.removeAttribute('data-codex-prism-wallpaper');
@@ -237,6 +265,3 @@
       destroy,
     };
   }
-
-  root.__codexPrismWallpaperFactory = { mountWallpaperEngine };
-})(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -1,7 +1,14 @@
 {
   "enabled": true,
   "language": "auto",
+  "themeMode": "auto",
   "darkPalette": "obsidian",
+  "accent": "follow",
+  "intensity": 78,
+  "ripple": "home",
+  "dockWidth": 424,
+  "hiddenTabs": [],
+  "keepOpen": false,
   "lightPreset": "crystal",
   "motionLevel": "smooth",
   "smoothCaret": true,
@@ -14,6 +21,10 @@
   "wallpaper": {
     "enabled": false,
     "kind": "none",
+    "scene": "",
+    "library": [],
+    "favorites": [],
+    "recent": [],
     "file": "",
     "name": "",
     "mime": "",
@@ -30,6 +41,10 @@
     "enabled": true,
     "species": "cat",
     "size": "md",
-    "sleepOnIdle": true
+    "sleepOnIdle": true,
+    "group": "pair",
+    "minis": false,
+    "winter": false,
+    "habitat": "auto"
   }
 }

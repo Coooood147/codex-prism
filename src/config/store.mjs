@@ -10,6 +10,7 @@ import {
   ALLOWED_IMAGE_MIMES,
   ALLOWED_VIDEO_MIMES,
   MAX_IMAGE_BYTES,
+  MAX_LIBRARY,
   MAX_VIDEO_BYTES,
   createDefaultConfig,
   normalizeConfig,
@@ -154,7 +155,7 @@ export function resolveWallpaperFilePath(fileName, homeDir = os.homedir()) {
   return candidate;
 }
 
-export function saveWallpaperBuffer({ buffer, name, mime }, homeDir = os.homedir()) {
+export function saveWallpaperBuffer({ buffer, name, mime, thumb = ''}, homeDir = os.homedir()) {
   const normMime = String(mime || '').trim().toLowerCase();
   const isVideo = ALLOWED_VIDEO_MIMES.includes(normMime);
   const isImage = ALLOWED_IMAGE_MIMES.includes(normMime);
@@ -166,28 +167,25 @@ export function saveWallpaperBuffer({ buffer, name, mime }, homeDir = os.homedir
     throw new Error(`Media size must be between 1 B and ${Math.round(maxBytes / (1024 * 1024))} MB`);
   }
 
-  const p = ensureDataDirs(homeDir);
-  const ext = MIME_TO_EXT[normMime] || '.bin';
-  const fileName = `active-wallpaper-${Date.now()}${ext}`;
+  const { wallpaper } = readConfig(homeDir);
+  const ext = MIME_TO_EXT[normMime];
+  const digest = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 24);
+  const fileName = `active-wallpaper-${digest}${ext}`;
+  if (wallpaper.library.length >= MAX_LIBRARY && !wallpaper.library.some(x => x.file === fileName)) {
+    throw new Error('library-full');
+  }
   const target = resolveWallpaperFilePath(fileName, homeDir);
   if (!target) throw new Error('Invalid wallpaper target path');
-
-  // Remove old active-wallpaper-* files to prevent unbounded disk bloat, while keeping migrated backups intact
-  try {
-    for (const ent of fs.readdirSync(p.wallpapersDir, { withFileTypes: true })) {
-      if (ent.isFile() && ent.name.startsWith('active-wallpaper-') && ent.name !== fileName) {
-        try {
-          fs.unlinkSync(path.join(p.wallpapersDir, ent.name));
-        } catch {}
-      }
-    }
-  } catch {}
-
   atomicWriteFileSync(target, buffer);
+  if (typeof thumb === 'string' && thumb.length <= 24000 && /^\/9j\/[A-Za-z0-9+/]+=*$/.test(thumb)) {
+    atomicWriteFileSync(target + '.preview', Buffer.from(thumb, 'base64'));
+  }
   const updated = updateConfigPatch(
     {
       wallpaper: {
         enabled: true,
+        scene: '',
+        recent: [fileName, ...wallpaper.recent],
         kind: isVideo ? 'video' : 'image',
         file: fileName,
         name: String(name || fileName).slice(0, 128),
@@ -199,28 +197,39 @@ export function saveWallpaperBuffer({ buffer, name, mime }, homeDir = os.homedir
   return { fileName, target, config: updated };
 }
 
-export function clearWallpaper(homeDir = os.homedir()) {
-  const cur = readConfig(homeDir);
-  if (cur.wallpaper.file && cur.wallpaper.file.startsWith('active-wallpaper-')) {
-    const oldPath = resolveWallpaperFilePath(cur.wallpaper.file, homeDir);
-    if (oldPath && fs.existsSync(oldPath)) {
-      try {
-        fs.unlinkSync(oldPath);
-      } catch {}
+// Only thumbnails for registered wallpapers are transported. Originals stay on disk
+// until selected. Older installations may have a reference without a thumbnail.
+export function readPreviews(wallpaper, homeDir = os.homedir()) {
+  const result = Object.create(null);
+  for (const { file } of wallpaper.library) {
+    if (!/^active-wallpaper-[a-f0-9]+\.[a-z0-9]+$/.test(file)) continue;
+    const full = resolveWallpaperFilePath(file + '.preview', homeDir);
+    if (full && fs.existsSync(full) && fs.statSync(full).size <= 18000) {
+      result[file] = 'data:image/jpeg;base64,' + fs.readFileSync(full).toString('base64');
     }
   }
-  return updateConfigPatch(
-    {
-      wallpaper: {
-        enabled: false,
-        kind: 'none',
-        file: '',
-        name: '',
-        mime: '',
-      },
+  return result;
+}
+
+export function clearWallpaper(homeDir = os.homedir(), file) {
+  const { wallpaper } = readConfig(homeDir);
+  const target = file ?? wallpaper.file;
+  if (!wallpaper.library.some(item => item.file === target)) return readConfig(homeDir);
+  const current = target === wallpaper.file;
+  const next = updateConfigPatch({
+    wallpaper: {
+      ...(current && { enabled: Boolean(wallpaper.scene && wallpaper.enabled), file: '', name: '', mime: '' }),
+      library: wallpaper.library.filter(item => item.file !== target),
     },
-    homeDir
-  );
+  }, homeDir);
+  // A migrated backup or a user-managed file is never removed from disk.
+  if (/^active-wallpaper-[0-9a-f]+\.(png|jpg|webp|gif|avif|mp4|webm)$/.test(target)) {
+    for (const name of [target, target + '.preview']) {
+      const full = resolveWallpaperFilePath(name, homeDir);
+      if (full && fs.existsSync(full)) fs.unlinkSync(full);
+    }
+  }
+  return next;
 }
 
 export function writeRuntimeState(state, homeDir = os.homedir()) {

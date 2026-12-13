@@ -1,377 +1,285 @@
-/* Codex Prism — Optical UI, Themes, Wallpaper & Protection Styles
- * Licensed under GPL-3.0-only (Ported from RMvdesi/obsidian-prism for OpenAI Codex Desktop)
- */
-
-:root {
-  --codex-prism-panel-alpha: 0.56;
-  --codex-prism-bubble-alpha: 0.54;
-  --codex-prism-dim: 0.28;
-  --codex-prism-blur: 3px;
-  --codex-prism-conv-overlay: 0.18;
-  --codex-prism-fit: cover;
-  --codex-prism-pos: center;
-  --codex-prism-radius-scale: 1;
-  --codex-prism-motion-ms: 220ms;
-  --codex-prism-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --codex-prism-surface: #0e0e11;
-  --codex-prism-sidebar: #09090b;
-  --codex-prism-card: #141418;
-  --codex-prism-ink: #f2f2f5;
-  --codex-prism-muted: #8a8a98;
-  --codex-prism-accent: #669df6;
-  --codex-prism-border: rgba(218, 228, 255, 0.08);
-  --codex-prism-popup-bg: rgba(20, 21, 26, 0.96);
+/* Codex Prism — Optical surfaces. GPL-3.0-only · 2026-12-14.
+ * Palette values, caret and pixel stage adapted from RMvdesi/obsidian-prism. */
+html[data-codex-prism-enabled="1"] {
+  --cp-bg: #0e0e11;
+  --cp-side: #09090b;
+  --cp-card: #18191e;
+  --cp-ink: #f1f2f5;
+  --cp-tint: #76bdea;
+  --cp-line: rgb(225 233 255 / 9%);
+  --cp-shade: rgb(0 0 0 / 26%);
+  --cp-sheen: rgb(255 255 255 / 9%);
+  --cp-duration: 215ms;
+  --cp-radius: 18px;
+  --cp-edge: linear-gradient(100deg,#64bef2,#9690ed 43%,#d974a0 73%,#e9b65f);
+  --cp-panel: var(--cp-card);
+  --cp-bubble: color-mix(in oklab,var(--cp-tint) 16%,var(--cp-card));
+  --cp-stripe: color-mix(in srgb,var(--cp-tint) 55%,transparent);
 }
-
-/* Never mount Prism UI inside Codex pet / avatar / extension child windows */
-:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-dock-host,
-:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-mascot-host,
-:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-wallpaper-layer,
-:root:is([data-codex-window-type="extension"], [data-codex-window-type="avatar"], [data-codex-window-type="pet"]) #codex-prism-caret {
-  display: none !important;
+html[data-codex-prism-skin="warm"] {
+  --cp-bg:#141413; --cp-side:#10100f; --cp-card:#201f1c;
+  --cp-ink:#f5f0e6; --cp-tint:#efb77b; --cp-line:#f2d5bb20;
+  --cp-edge:linear-gradient(90deg,#eeb884,#de9377,#c77261);
 }
+html[data-codex-prism-theme="light"] {
+  --cp-bg:#f4f7fb; --cp-side:#e8eef6; --cp-card:#fff;
+  --cp-ink:#192237; --cp-tint:#2c6ac6; --cp-line:rgb(23 48 82 / 12%);
+  --cp-shade:rgb(30 50 82 / 9%); --cp-sheen:rgb(255 255 255 / 85%);
+}
+html[data-codex-prism-skin="alabaster"] {
+  --cp-bg:#f6f4ee; --cp-side:#ebe6dc; --cp-ink:#28211c;
+  --cp-tint:#ae5529; --cp-line:#4a2d1920;
+  --cp-edge:linear-gradient(90deg,#fabe64,#e88151,#b47863);
+}
+html[data-codex-prism-skin="host"] {
+  --cp-bg: var(--codex-base-surface); --cp-card:var(--color-surface-elevated);
+  --cp-ink:var(--codex-base-ink); --cp-side:var(--codex-base-surface); --cp-tint:var(--codex-base-accent);
+}
+html[data-codex-prism-accent="cobalt"] { --cp-tint:light-dark(#215fd0,#81baff); --cp-edge:linear-gradient(100deg,#69d5ee,#488ced,#5372e5); }
+html[data-codex-prism-accent="iris"] { --cp-tint:light-dark(#7543bd,#b398fa); --cp-edge:linear-gradient(100deg,#909ff3,#b398fa,#de8bc5); }
+html[data-codex-prism-accent="amber"] { --cp-tint:light-dark(#955813,#f5bc67); --cp-edge:linear-gradient(100deg,#fbecb5,#f5bc67,#d47641); }
+html[data-codex-prism-accent="mono"] { --cp-tint:light-dark(#404755,#d8dce4); --cp-edge:linear-gradient(100deg,#8798ae,#d7dfe8,#ffffff); }
+html[data-codex-prism-corners="soft"] { --cp-radius:24px; --codex-corner-radius-scale:1.25!important; }
+html[data-codex-prism-corners="sharp"] { --cp-radius:10px; --codex-corner-radius-scale:.72!important; }
+html[data-codex-prism-motion="off"] { --cp-duration:0ms; }
+html[data-codex-prism-motion="reduced"] { --cp-duration:90ms; }
+html[data-codex-prism-theme="dark"]:not([data-codex-prism-skin="host"]) { color-scheme:dark!important; }
+html[data-codex-prism-theme="light"]:not([data-codex-prism-skin="host"]) { color-scheme:light!important; }
 
-/* Titlebar anchor reservation so native controls never collide with Dock button when WCO is absent */
+/* Scope semantic overrides to Prism while leaving native settings untouched. */
+html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) {
+  --cp-muted: color-mix(in srgb,var(--cp-ink) 69%,var(--cp-bg));
+  --cp-dim: color-mix(in srgb,var(--cp-ink) 54%,var(--cp-bg));
+  --cp-hover: color-mix(in srgb,var(--cp-ink) 7%,transparent);
+  --cp-raised: color-mix(in srgb,var(--cp-ink) 5%,var(--cp-card));
+  --codex-base-surface:var(--cp-bg)!important;
+  --codex-base-ink:var(--cp-ink)!important;
+  --codex-base-accent:var(--cp-tint)!important;
+  --codex-titlebar-tint:var(--cp-side)!important;
+  --codex-diffs-surface:var(--cp-bg)!important;
+  --color-surface:var(--cp-bg)!important;
+  --color-surface-canvas:var(--cp-bg)!important;
+  --color-surface-secondary:var(--cp-raised)!important;
+  --color-surface-tertiary:color-mix(in srgb,var(--cp-ink) 10%,var(--cp-bg))!important;
+  --color-surface-elevated:var(--cp-card)!important;
+  --color-surface-elevated-secondary:var(--cp-raised)!important;
+  --color-surface-card:var(--cp-card)!important;
+  --color-text:var(--cp-ink)!important;
+  --color-text-emphasis:var(--cp-ink)!important;
+  --color-text-primary:var(--cp-ink)!important;
+  --color-text-secondary:var(--cp-muted)!important;
+  --color-text-tertiary:var(--cp-dim)!important;
+  --color-token-text-primary:var(--cp-ink)!important;
+  --color-token-text-secondary:var(--cp-muted)!important;
+  --app-color-text-foreground:var(--cp-ink)!important;
+  --app-color-text-foreground-secondary:var(--cp-muted)!important;
+  --app-color-text-foreground-tertiary:var(--cp-dim)!important;
+  --app-color-foreground-application-menu:var(--cp-ink)!important;
+  --color-border:var(--cp-line)!important;
+  --color-secondary-ghost-hover:var(--cp-hover)!important;
+  --app-color-background-surface:var(--cp-bg)!important;
+  --app-color-background-surface-under:var(--cp-side)!important;
+  --app-color-background-card:var(--cp-card)!important;
+  --app-color-background-control:var(--cp-raised)!important;
+  --app-color-background-elevated-primary:var(--cp-card)!important;
+  --app-color-background-elevated-secondary:var(--cp-raised)!important;
+  --app-color-background-editor-opaque:var(--cp-card)!important;
+  --color-background-panel:var(--cp-side)!important;
+  --color-background-composer-surface:var(--cp-panel)!important;
+  --color-background-composer-action-bar:var(--cp-panel)!important;
+  --composer-layout-surface-background:var(--cp-panel)!important;
+}
+html[data-codex-prism-ui-font="1"] body {
+  font-family:var(--codex-prism-ui-font),var(--font-sans,"Microsoft YaHei UI",system-ui)!important;
+  --codex-content-font-family:var(--codex-prism-ui-font),system-ui!important;
+}
+html[data-codex-prism-code-font="1"] :is(code,pre,kbd,.cm-editor,.monaco-editor) {
+  font-family:var(--codex-prism-code-font),var(--font-mono,Consolas,monospace)!important;
+}
+html[data-codex-prism-ligatures="0"] :is(pre,code) { font-variant-ligatures:none!important; }
+html[data-codex-prism-ligatures="1"] :is(pre,code) { font-variant-ligatures:common-ligatures contextual; }
 header[data-codex-prism-titlebar-anchor] {
-  padding-inline-end: calc(var(--spacing-token-safe-header-right, 0px) + 42px) !important;
+  padding-inline-end:calc(var(--spacing-token-safe-header-right,0px) + 42px)!important;
 }
-
-/* =========================================================================
-   1. Four Optical Theme Palettes (Mapped to Codex Native Tokens)
-   ========================================================================= */
-
-/* 1A. Obsidian Dark */
-html[data-codex-prism-enabled="1"][data-theme="dark"][data-codex-prism-palette="obsidian"],
-html[data-codex-prism-enabled="1"]:not([data-theme="light"])[data-codex-prism-palette="obsidian"] {
-  color-scheme: dark !important;
-  --codex-prism-surface: #0e0e11;
-  --codex-prism-sidebar: #09090b;
-  --codex-prism-card: #141418;
-  --codex-prism-ink: #f2f2f5;
-  --codex-prism-muted: #8a8a98;
-  --codex-prism-accent: #669df6;
-  --codex-prism-border: rgba(218, 228, 255, 0.08);
-  --codex-prism-popup-bg: rgba(18, 19, 24, 0.96);
-
-  --codex-base-surface: #0e0e11 !important;
-  --codex-base-ink: #f2f2f5 !important;
-  --codex-base-accent: #669df6 !important;
-  --codex-titlebar-tint: #09090b !important;
-  --codex-diffs-surface: #111216 !important;
-  --color-surface: #0e0e11 !important;
-  --color-surface-canvas: #0e0e11 !important;
-  --color-surface-secondary: #141418 !important;
-  --color-surface-tertiary: #1c1c22 !important;
-  --color-surface-elevated: #141418 !important;
-  --color-surface-elevated-secondary: #191920 !important;
-  --color-surface-card: #141418 !important;
-  --app-color-background-surface: #0e0e11 !important;
-  --app-color-background-surface-under: #09090b !important;
-  --app-color-background-card: #141418 !important;
-  --app-color-background-control: #1a1a20 !important;
-  --app-color-background-elevated-primary: #141418 !important;
-  --app-color-background-elevated-secondary: #1a1a22 !important;
-  --app-color-background-editor-opaque: #121216 !important;
-  --color-background-panel: #09090b !important;
-  --color-background-composer-surface: #141418 !important;
-  --color-background-composer-action-bar: #141418 !important;
-  --composer-layout-surface-background: #141418 !important;
-}
-
-/* 1B. Warm Charcoal */
-html[data-codex-prism-enabled="1"][data-theme="dark"][data-codex-prism-palette="warm"],
-html[data-codex-prism-enabled="1"]:not([data-theme="light"])[data-codex-prism-palette="warm"] {
-  color-scheme: dark !important;
-  --codex-prism-surface: #141413;
-  --codex-prism-sidebar: #10100f;
-  --codex-prism-card: #1b1a18;
-  --codex-prism-ink: #f5f0e6;
-  --codex-prism-muted: #9b9387;
-  --codex-prism-accent: #e09f5a;
-  --codex-prism-border: rgba(245, 240, 230, 0.09);
-  --codex-prism-popup-bg: rgba(24, 23, 21, 0.96);
-
-  --codex-base-surface: #141413 !important;
-  --codex-base-ink: #f5f0e6 !important;
-  --codex-base-accent: #e09f5a !important;
-  --codex-titlebar-tint: #10100f !important;
-  --codex-diffs-surface: #171614 !important;
-  --color-surface: #141413 !important;
-  --color-surface-canvas: #141413 !important;
-  --color-surface-secondary: #1b1a18 !important;
-  --color-surface-tertiary: #23201d !important;
-  --color-surface-elevated: #1b1a18 !important;
-  --color-surface-elevated-secondary: #22201d !important;
-  --color-surface-card: #1b1a18 !important;
-  --app-color-background-surface: #141413 !important;
-  --app-color-background-surface-under: #10100f !important;
-  --app-color-background-card: #1b1a18 !important;
-  --app-color-background-control: #22201d !important;
-  --app-color-background-elevated-primary: #1b1a18 !important;
-  --app-color-background-elevated-secondary: #23201d !important;
-  --app-color-background-editor-opaque: #171614 !important;
-  --color-background-panel: #10100f !important;
-  --color-background-composer-surface: #1b1a18 !important;
-  --color-background-composer-action-bar: #1b1a18 !important;
-  --composer-layout-surface-background: #1b1a18 !important;
-}
-
-/* 1C. Daylight Crystal (Light) */
-html[data-codex-prism-enabled="1"][data-theme="light"][data-codex-prism-light="crystal"] {
-  color-scheme: light !important;
-  --codex-prism-surface: #f4f7fb;
-  --codex-prism-sidebar: #e8eef6;
-  --codex-prism-card: #ffffff;
-  --codex-prism-ink: #0f172a;
-  --codex-prism-muted: #52627a;
-  --codex-prism-accent: #2f71e3;
-  --codex-prism-border: rgba(15, 23, 42, 0.11);
-  --codex-prism-popup-bg: rgba(248, 250, 254, 0.96);
-
-  --codex-base-surface: #f4f7fb !important;
-  --codex-base-ink: #0f172a !important;
-  --codex-base-accent: #2f71e3 !important;
-  --codex-titlebar-tint: #e8eef6 !important;
-  --codex-diffs-surface: #edf3fb !important;
-  --color-surface: #f4f7fb !important;
-  --color-surface-canvas: #f4f7fb !important;
-  --color-surface-secondary: #e9eff8 !important;
-  --color-surface-tertiary: #dfe8f5 !important;
-  --color-surface-elevated: #ffffff !important;
-  --color-surface-elevated-secondary: #edf3fb !important;
-  --color-surface-card: #ffffff !important;
-  --app-color-background-surface: #f4f7fb !important;
-  --app-color-background-surface-under: #e8eef6 !important;
-  --app-color-background-card: #ffffff !important;
-  --app-color-background-control: #eef3fa !important;
-  --app-color-background-elevated-primary: #ffffff !important;
-  --app-color-background-elevated-secondary: #edf3fb !important;
-  --app-color-background-editor-opaque: #ffffff !important;
-  --color-background-panel: #e8eef6 !important;
-  --color-background-composer-surface: #ffffff !important;
-  --color-background-composer-action-bar: #ffffff !important;
-  --composer-layout-surface-background: #ffffff !important;
-}
-
-/* 1D. Warm Alabaster (Light) */
-html[data-codex-prism-enabled="1"][data-theme="light"][data-codex-prism-light="alabaster"] {
-  color-scheme: light !important;
-  --codex-prism-surface: #f6f4ee;
-  --codex-prism-sidebar: #ebe6dc;
-  --codex-prism-card: #ffffff;
-  --codex-prism-ink: #1c1814;
-  --codex-prism-muted: #685e52;
-  --codex-prism-accent: #b86c2c;
-  --codex-prism-border: rgba(42, 32, 20, 0.12);
-  --codex-prism-popup-bg: rgba(250, 248, 242, 0.96);
-
-  --codex-base-surface: #f6f4ee !important;
-  --codex-base-ink: #1c1814 !important;
-  --codex-base-accent: #b86c2c !important;
-  --codex-titlebar-tint: #ebe6dc !important;
-  --codex-diffs-surface: #f1ece2 !important;
-  --color-surface: #f6f4ee !important;
-  --color-surface-canvas: #f6f4ee !important;
-  --color-surface-secondary: #efece3 !important;
-  --color-surface-tertiary: #e6e0d4 !important;
-  --color-surface-elevated: #ffffff !important;
-  --color-surface-elevated-secondary: #f1ece2 !important;
-  --color-surface-card: #ffffff !important;
-  --app-color-background-surface: #f6f4ee !important;
-  --app-color-background-surface-under: #ebe6dc !important;
-  --app-color-background-card: #ffffff !important;
-  --app-color-background-control: #f1ece2 !important;
-  --app-color-background-elevated-primary: #ffffff !important;
-  --app-color-background-elevated-secondary: #f1ece2 !important;
-  --app-color-background-editor-opaque: #ffffff !important;
-  --color-background-panel: #ebe6dc !important;
-  --color-background-composer-surface: #ffffff !important;
-  --color-background-composer-action-bar: #ffffff !important;
-  --composer-layout-surface-background: #ffffff !important;
-}
-
-/* =========================================================================
-   2. Corner Geometry & Typography
-   ========================================================================= */
-html[data-codex-prism-enabled="1"][data-codex-prism-corners="soft"] {
-  --codex-corner-radius-scale: 1.25 !important;
-}
-html[data-codex-prism-enabled="1"][data-codex-prism-corners="sharp"] {
-  --codex-corner-radius-scale: 0.72 !important;
-}
-
-html[data-codex-prism-enabled="1"][data-codex-prism-ui-font] body {
-  font-family: var(--codex-prism-ui-font), var(--font-sans, "Segoe UI Variable Text", "Microsoft YaHei UI", system-ui, sans-serif) !important;
-}
-html[data-codex-prism-enabled="1"][data-codex-prism-code-font] :is(code, pre, kbd, .cm-editor, .monaco-editor) {
-  font-family: var(--codex-prism-code-font), var(--font-mono, "Cascadia Code", Consolas, monospace) !important;
-}
-html[data-codex-prism-enabled="1"][data-codex-prism-ligatures="0"] :is(code, pre) {
-  font-variant-ligatures: none !important;
-}
-
-/* =========================================================================
-   3. Wallpaper Layer & Translucent Surfaces (Static Image & Live Video)
-   ========================================================================= */
-#codex-prism-wallpaper-layer {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  overflow: hidden;
-  background-color: var(--codex-prism-surface);
-}
-#codex-prism-wallpaper-layer .cp-wp-media {
-  position: absolute;
-  inset: calc(var(--codex-prism-blur, 0px) * -2);
-  width: calc(100% + var(--codex-prism-blur, 0px) * 4);
-  height: calc(100% + var(--codex-prism-blur, 0px) * 4);
-  object-fit: var(--codex-prism-fit, cover);
-  object-position: var(--codex-prism-pos, center);
-  filter: blur(var(--codex-prism-blur, 0px));
-  transform: translateZ(0);
-}
-#codex-prism-wallpaper-layer .cp-wp-dim {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--codex-prism-surface) calc(var(--codex-prism-dim, 0.28) * 100%), transparent);
-}
-
-html[data-codex-prism-wallpaper="1"] body {
-  background: transparent !important;
-}
-html[data-codex-prism-wallpaper="1"] #root {
-  position: relative;
-  isolation: isolate;
-  background: transparent !important;
-}
-html[data-codex-prism-wallpaper="1"] #root [data-app-shell-frame][data-app-shell-page-surface="true"] {
-  background-image: none !important;
-  background-color: color-mix(in srgb, var(--codex-prism-surface) calc(var(--codex-prism-conv-overlay, 0.18) * 100%), transparent) !important;
-}
-html[data-codex-prism-wallpaper="1"],
-html[data-codex-prism-wallpaper="1"] #root,
-html[data-codex-prism-wallpaper="1"] #root [data-theme] {
-  --codex-prism-panel-bg: color-mix(in srgb, var(--codex-prism-card) calc(var(--codex-prism-panel-alpha, 0.56) * 100%), transparent);
-  --codex-prism-bubble-bg: color-mix(in srgb, var(--codex-prism-accent) calc(var(--codex-prism-bubble-alpha, 0.54) * 100%), transparent);
-  --color-surface: transparent !important;
-  --color-surface-canvas: transparent !important;
-  --color-surface-secondary: color-mix(in srgb, var(--codex-prism-surface) 18%, transparent) !important;
-  --color-surface-tertiary: color-mix(in srgb, var(--codex-prism-surface) 24%, transparent) !important;
-  --color-surface-elevated: var(--codex-prism-panel-bg) !important;
-  --color-surface-elevated-secondary: var(--codex-prism-panel-bg) !important;
-  --color-surface-card: var(--codex-prism-panel-bg) !important;
-  --app-color-background-surface: transparent !important;
-  --app-color-background-surface-under: transparent !important;
-  --color-background-panel: color-mix(in srgb, var(--codex-prism-sidebar) calc(var(--codex-prism-panel-alpha, 0.56) * 88%), transparent) !important;
-  --color-background-composer-surface: var(--codex-prism-panel-bg) !important;
-  --color-background-composer-action-bar: var(--codex-prism-panel-bg) !important;
-  --app-color-background-control: var(--codex-prism-panel-bg) !important;
-  --app-color-background-card: var(--codex-prism-panel-bg) !important;
-  --app-color-background-elevated-primary: var(--codex-prism-panel-bg) !important;
-  --app-color-background-elevated-secondary: var(--codex-prism-panel-bg) !important;
-  --app-color-background-editor-opaque: var(--codex-prism-panel-bg) !important;
-  --composer-layout-surface-background: var(--codex-prism-panel-bg) !important;
-  --composer-surface-overlay-background: transparent !important;
-}
-
-html[data-codex-prism-wallpaper="1"] #root [data-composer-surface-variant] :is(textarea, [contenteditable="true"], .ProseMirror) {
-  background-color: transparent !important;
-}
-
-/* Always protect dialogs, menus, listboxes, tooltips, and Radix popovers from over-transparency */
-html[data-codex-prism-enabled="1"] :is(#root, body) :is(
-  [role="dialog"],
-  [role="alertdialog"],
-  [role="menu"],
-  [role="listbox"],
-  [role="tooltip"],
-  [data-radix-popper-content-wrapper]
-) {
-  --color-surface: var(--codex-prism-popup-bg) !important;
-  --color-surface-secondary: var(--codex-prism-popup-bg) !important;
-  --color-surface-tertiary: var(--codex-prism-popup-bg) !important;
-  --color-surface-elevated: var(--codex-prism-popup-bg) !important;
-  --color-surface-elevated-secondary: var(--codex-prism-popup-bg) !important;
-  --color-surface-card: var(--codex-prism-popup-bg) !important;
-  --app-color-background-surface: var(--codex-prism-popup-bg) !important;
-  --app-color-background-surface-under: var(--codex-prism-popup-bg) !important;
-  --app-color-background-elevated-primary: var(--codex-prism-popup-bg) !important;
-  --app-color-background-elevated-secondary: var(--codex-prism-popup-bg) !important;
-  --app-color-background-card: var(--codex-prism-popup-bg) !important;
-  --app-color-background-editor-opaque: var(--codex-prism-popup-bg) !important;
-  --color-background-panel: var(--codex-prism-popup-bg) !important;
-}
-
-/* =========================================================================
-   4. User Message Bubble Material & Composer Optical Rim
-   ========================================================================= */
-html[data-codex-prism-enabled="1"][data-codex-prism-bubble="prism"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
-  border: 1px solid color-mix(in srgb, var(--codex-prism-accent) 34%, var(--codex-prism-border)) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.16) !important;
-  backdrop-filter: blur(10px) saturate(1.15);
-}
-html[data-codex-prism-enabled="1"][data-codex-prism-bubble="aura"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
-  border: 1px solid color-mix(in srgb, var(--codex-prism-accent) 26%, transparent) !important;
-  box-shadow: 0 0 22px color-mix(in srgb, var(--codex-prism-accent) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  backdrop-filter: blur(12px);
-}
-html[data-codex-prism-wallpaper="1"] #root :is(.bg-user-message, [class*="_compactMessageBubble_"], [class*="_accentedBubble_"]) {
-  background-color: var(--codex-prism-bubble-bg) !important;
-  color: var(--codex-prism-ink) !important;
-}
-
-html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant] {
-  border: 1px solid var(--codex-prism-border) !important;
-  transition: border-color var(--codex-prism-motion-ms) var(--codex-prism-ease), box-shadow var(--codex-prism-motion-ms) var(--codex-prism-ease);
-}
-html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant]:focus-within {
-  border-color: color-mix(in srgb, var(--codex-prism-accent) 42%, var(--codex-prism-border)) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
-}
-
-/* Optional bottom ambient horizon glow */
-html[data-codex-prism-enabled="1"][data-codex-prism-glow="1"] #root::after {
-  content: "";
-  position: fixed;
-  left: 20%;
-  right: 10%;
-  bottom: -90px;
-  height: 180px;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--codex-prism-accent) 18%, transparent) 0%, transparent 72%);
-  filter: blur(24px);
-}
-
-/* =========================================================================
-   5. Smooth Motion & Reduced Motion Compliance
-   ========================================================================= */
-html[data-codex-prism-motion="reduced"] {
-  --codex-prism-motion-ms: 90ms;
-}
-html[data-codex-prism-motion="off"] *,
-html[data-codex-prism-motion="off"] *::before,
-html[data-codex-prism-motion="off"] *::after {
-  --codex-prism-motion-ms: 0ms;
-  transition-duration: 0ms !important;
-  animation-duration: 0ms !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-codex-prism-enabled="1"] #root::after {
-    display: none;
+html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) #root {
+  color:var(--cp-ink);
+  & [data-app-shell-frame] { background:var(--cp-side)!important; }
+  & [data-app-shell-main-surface] {
+    background:linear-gradient(156deg,color-mix(in srgb,var(--cp-tint) 2.5%,transparent),transparent 41%),var(--cp-bg)!important;
+    border-color:var(--cp-line)!important;
+    box-shadow:-2px -1px 18px var(--cp-shade),inset 0 1px var(--cp-sheen);
+  }
+  & [data-app-shell-left-panel-appearance] {
+    background:linear-gradient(165deg,color-mix(in srgb,var(--cp-tint) 3%,transparent),transparent 46%);
+  }
+  & [data-sidebar-navigation-root] .sidebar-item {
+    transition:background var(--cp-duration) ease,box-shadow var(--cp-duration) ease;
+  }
+  & .sidebar-item:is([aria-current="page"],[data-app-action-sidebar-thread-selected="true"]) {
+    background:linear-gradient(104deg,color-mix(in srgb,var(--cp-tint) 10%,transparent),transparent 96%),var(--cp-hover)!important;
+    box-shadow:inset 0 0 0 1px var(--cp-line), inset 0 1px var(--cp-sheen),0 3px 10px #0000000c;
+  }
+  & .sidebar-item[aria-current="page"]::before {
+    content:""; position:absolute; left:2px; top:22%; height:56%; width:2px;
+    background:var(--cp-edge); border-radius:4px; box-shadow:0 0 8px var(--cp-stripe); pointer-events:none;
+  }
+  & [data-markdown-text-style] pre {
+    border-color:var(--cp-line)!important;
+    box-shadow:inset 0 1px 0 var(--cp-sheen),0 4px 14px #0000000a;
   }
 }
+html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant] {
+  background:linear-gradient(144deg,color-mix(in srgb,var(--cp-tint) 4%,transparent),transparent 54%),var(--cp-panel)!important;
+  border-color:var(--cp-line)!important;
+  border-radius:var(--cp-radius)!important;
+  box-shadow:inset 0 0 0 1px var(--cp-line), inset 0 1px 0 var(--cp-sheen),0 3px 7px #0000000c,0 12px 32px -8px var(--cp-shade)!important;
+  transition:box-shadow var(--cp-duration) ease,border-color var(--cp-duration) ease,border-radius var(--cp-duration) ease;
+}
+html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant]:focus-within {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 28%,var(--cp-line)),inset 0 1px 0 var(--cp-sheen),0 10px 30px -5px var(--cp-shade),0 0 26px color-mix(in srgb,var(--cp-tint) 6%,transparent)!important;
+}
+.cp-prism-rim-cv { z-index:14; border-radius:inherit; pointer-events:none; }
+html:is([data-codex-prism-bubble="aura"],[data-codex-prism-bubble="prism"]) #root :is([data-user-message-bubble],.bg-user-message) {
+  --user-message-text-color:var(--cp-ink)!important;
+  color:var(--cp-ink)!important;
+  background:linear-gradient(122deg,color-mix(in srgb,var(--cp-tint) 10%,transparent),transparent 78%),var(--cp-bubble)!important;
+  border-radius:var(--cp-radius)!important;
+  box-shadow:inset 0 1px 0 var(--cp-sheen),inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 19%,var(--cp-line)),0 5px 18px -8px var(--cp-shade)!important;
+}
+html[data-codex-prism-bubble="aura"] #root :is([data-user-message-bubble],.bg-user-message) {
+  box-shadow:inset 0 1px 0 var(--cp-sheen),0 1px 22px color-mix(in srgb,var(--cp-tint) 13%,transparent)!important;
+}
+.cp-atmosphere {
+  position:absolute; inset:0; z-index:-1; overflow:hidden; border-radius:inherit;
+  pointer-events:none; user-select:none; contain:strict;
+}
+.cp-atmosphere canvas { position:absolute; left:0; width:100%; display:block; pointer-events:none; }
+.cp-atmosphere .cp-horizon {
+  bottom:0; height:min(100%,340px); opacity:.72;
+  /* Let the glow die away before the pane clips the canvas on ultrawide windows. */
+  --cp-falloff:min(14%,190px);
+  mask-image:linear-gradient(transparent,#000 50%),
+    linear-gradient(90deg,transparent,#000 var(--cp-falloff),#000 calc(100% - var(--cp-falloff)),transparent);
+  mask-composite:intersect;
+}
+.cp-atmosphere[data-home="1"] .cp-horizon { height:min(100%,540px); }
+.cp-atmosphere .cp-runes { top:0; height:100%; mask-image:linear-gradient(transparent,#000 20%,#000 82%,transparent); opacity:.48; }
+.cp-atmosphere[data-home="1"] .cp-runes { opacity:.83; }
+/* Codex decorates the *parent* of the footer with two opaque, inset strips.
+   Blur scrolling text in one full-width, feathered layer. The actual footer,
+   its hit targets and the scroll container keep their original geometry. */
+html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-prism-wallpaper="1"])
+#root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer]) {
+  &::before {
+    content:""!important; position:absolute!important; inset:-22px 0 0!important;
+    height:auto!important; width:auto!important; pointer-events:none;
+    background:transparent!important; backdrop-filter:blur(9px);
+    mask-image:linear-gradient(transparent,#000 44px);
+  }
+  &::after { content:none!important; }
+}
+#codex-prism-wallpaper-layer { position:fixed; inset:0; z-index:-2; pointer-events:none; overflow:hidden; background:var(--cp-bg); }
+.cp-wp-media {
+  position:absolute; inset:calc(var(--codex-prism-blur)*-2);
+  width:calc(100% + var(--codex-prism-blur)*4); height:calc(100% + var(--codex-prism-blur)*4);
+  max-width:none; object-fit:var(--codex-prism-fit); object-position:var(--codex-prism-pos);
+  filter:blur(var(--codex-prism-blur));
+}
+.cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
+html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
+  --cp-panel:color-mix(in srgb,var(--cp-card) calc(var(--codex-prism-panel-alpha)*100%),transparent);
+  --cp-bubble:color-mix(in srgb,color-mix(in srgb,var(--cp-tint) 16%,var(--cp-card)) calc(var(--codex-prism-bubble-alpha)*100%),transparent);
+  & body, & #root { background:transparent!important; }
+  & #root [data-app-shell-frame] {
+    background:linear-gradient(var(--cp-side) 0,color-mix(in srgb,var(--cp-side) 74%,transparent) 20px,transparent 52px)!important;
+  }
+  & #root [data-app-shell-left-panel-appearance] {
+    background:color-mix(in srgb,var(--cp-side) calc(var(--codex-prism-panel-alpha)*100%),transparent)!important;
+    backdrop-filter:blur(18px) saturate(1.18);
+  }
+  /* This is a sibling behind main, not an ancestor of it. Keep its outline. */
+  & #root [data-app-shell-surface-backing] { background:transparent!important; }
+  & #root [data-app-shell-main-surface] [data-app-shell-fade] {
+    background:transparent!important;
+    backdrop-filter:blur(7px);
+    mask-image:linear-gradient(#000,transparent);
+  }
+  & #root [data-app-shell-main-surface] {
+    background:linear-gradient(180deg,color-mix(in srgb,var(--cp-bg) 32%,transparent),transparent 19%,transparent 72%,color-mix(in srgb,var(--cp-bg) 20%,transparent)),color-mix(in srgb,var(--cp-bg) calc(var(--codex-prism-conv-overlay)*100%),transparent)!important;
+  }
+  & #root [data-app-shell-main-surface] [data-markdown-text-style] {
+    text-shadow:0 1px 4px color-mix(in srgb,var(--cp-bg) 65%,transparent);
+  }
+  & #root :is([data-user-message-bubble],.bg-user-message,[data-composer-surface-variant]) { backdrop-filter:blur(17px) saturate(1.16); }
+  & #root [data-thread-composer-backdrop] { --composer-surface-overlay-background:transparent; }
+  & #root :is([data-markdown-text-style], [data-app-shell-titlebar], .sidebar-item) {
+    --color-text-tertiary:color-mix(in srgb,var(--cp-ink) 74%,var(--cp-bg))!important;
+  }
+  & .cp-atmosphere { opacity:.46; }
+}
+html[data-codex-prism-enabled="1"] :is([role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[role="tooltip"],[data-radix-popper-content-wrapper]) {
+  --color-surface:var(--cp-card)!important;
+  --color-surface-elevated:var(--cp-card)!important;
+  --color-background-panel:var(--cp-card)!important;
+  --app-color-background-surface:var(--cp-card)!important;
+}
+html[data-codex-prism-enabled="1"] :is([role="menu"],[role="listbox"]) {
+  border-color:var(--cp-line)!important; box-shadow:0 12px 36px var(--cp-shade),inset 0 1px var(--cp-sheen)!important;
+}
+[data-codex-prism-caret-host="1"], [data-cp-stage-parent] { position:relative!important; }
+#root [contenteditable="true"][data-codex-prism-smooth-caret="1"],
+#root [contenteditable="true"][data-codex-prism-smooth-caret="1"] :not([contenteditable="false"]) {
+  caret-color:transparent!important;
+}
+.cp-smooth-caret {
+  position:absolute; inset:0 auto auto 0; width:2px; border-radius:2px; pointer-events:none;
+  background:var(--cp-tint); box-shadow:0 0 4px var(--cp-stripe); z-index:12;
+  opacity:0; visibility:hidden;
+  transition:transform 98ms cubic-bezier(.21,.73,.22,1),height 90ms ease-out;
+}
+html[data-codex-prism-motion="ultra"] .cp-smooth-caret {
+  transition:transform 138ms cubic-bezier(.22,.79,.2,1.035),height 100ms ease-out;
+}
+.cp-smooth-caret[data-codex-prism-caret-visible="1"] {
+  opacity:1; visibility:visible; animation:cp-blink 1.16s ease-in-out infinite;
+}
+.cp-smooth-caret[data-codex-prism-caret-typing="1"] {
+  animation:none;
+  background:linear-gradient(color-mix(in srgb,var(--cp-tint) 62%,var(--cp-ink)),var(--cp-tint) 65%);
+  box-shadow:0 0 4px var(--cp-stripe),0 0 10px var(--cp-stripe);
+}
+@keyframes cp-blink { 0%,32%,100% {opacity:1} 58%,74% {opacity:.12} }
+.cp-dual-stage {
+  position:absolute; inset-inline:0; top:-75px; height:84px; z-index:22;
+  pointer-events:none; user-select:none; overflow:visible; -webkit-app-region:no-drag;
+  & .cp-rig-mascot-actor {
+    position:absolute; inset:auto auto 0 0; width:96px; height:84px; pointer-events:none;
+    cursor:grab; touch-action:none; transition:transform .22s var(--codex-prism-spring); outline:none;
+  }
+  & .cp-rig-mascot-actor::before {
+    content:""; position:absolute; left:19px; bottom:0; width:58px; height:40px; pointer-events:auto; z-index:3;
+  }
+  & .cp-rig-mascot-actor::after {
+    content:""; position:absolute; left:26px; bottom:4px; width:44px; height:9px;
+    background:radial-gradient(ellipse,var(--cp-shade),transparent 70%); z-index:0;
+  }
+  & .cp-rig-mascot-canvas { position:relative; z-index:1; width:96px; height:84px; display:block; image-rendering:pixelated; pointer-events:none; }
+  & .cp-rig-mini-pile { position:absolute; left:12px; bottom:1px; height:32px; display:none; align-items:flex-end; pointer-events:none; }
+  & .cp-rig-mini-crab-canvas { position:absolute; inset:auto auto 0 0; width:40px; height:32px; image-rendering:pixelated; transition:transform .1s linear; }
+  & :is(.cp-rig-mascot-actor,.cp-rig-mini-crab-canvas)[data-direct="1"] { transition:none!important; }
+  & .cp-flake { position:absolute; bottom:8px; height:3px; width:3px; background:#dbf6ff; box-shadow:0 0 5px #8acdfa; }
+}
+.cp-dual-stage[data-size="sm"] { scale:1 .8; transform-origin:bottom; }
+.cp-dual-stage[data-cp-mascot-sb-yield="1"] .cp-rig-mascot-actor::before { pointer-events:none; }
+.cp-dual-stage .cp-rig-habitat-prop { right:var(--cp-prop-inset,21px)!important; transition:right 220ms var(--codex-prism-spring); }
+.cp-dual-stage[data-size="sm"] :is(.cp-rig-mascot-canvas,.cp-rig-mini-crab-canvas,.cp-rig-habitat-prop) { scale:.8 1; }
+html:is([data-codex-prism-motion="off"],[data-codex-prism-motion="reduced"]) .cp-dual-stage * { animation:none!important; transition:none!important; }
+html:has([role="dialog"][aria-modal="true"]:not([hidden]),[role="menu"][data-state="open"]) .cp-dual-stage { visibility:hidden; }
 
-/* Smooth caret element */
-#codex-prism-caret {
-  position: fixed;
-  width: 2px;
-  border-radius: 2px;
-  pointer-events: none;
-  z-index: 2147483635;
-  background: var(--codex-prism-accent, #669df6);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--codex-prism-accent, #669df6) 55%, transparent);
-  transition: transform 65ms cubic-bezier(0.22, 1, 0.36, 1), height 80ms ease, opacity 120ms ease;
-  opacity: 0;
+html[data-codex-prism-docked="1"] #root [data-app-shell-workspace-row] {
+  width:calc(100% - var(--codex-prism-dock-space))!important;
+  max-width:calc(100% - var(--codex-prism-dock-space))!important;
+}
+html[data-codex-prism-docked="1"] #root header[data-cp-fixed-title] {
+  right:var(--codex-prism-dock-space)!important;
 }

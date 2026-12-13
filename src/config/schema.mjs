@@ -6,13 +6,16 @@
 export const LANGUAGES = Object.freeze(['auto', 'zh-CN', 'en']);
 export const DARK_PALETTES = Object.freeze(['obsidian', 'warm', 'host']);
 export const LIGHT_PRESETS = Object.freeze(['crystal', 'alabaster', 'host']);
-export const MOTION_LEVELS = Object.freeze(['smooth', 'reduced', 'off']);
+export const MOTION_LEVELS = Object.freeze(['ultra', 'smooth', 'reduced', 'off']);
 export const CORNER_STYLES = Object.freeze(['balanced', 'soft', 'sharp']);
 export const BUBBLE_STYLES = Object.freeze(['prism', 'aura', 'classic']);
 export const WALLPAPER_KINDS = Object.freeze(['none', 'image', 'video']);
 export const WALLPAPER_FITS = Object.freeze(['cover', 'contain']);
 export const WALLPAPER_POSITIONS = Object.freeze(['center', 'top', 'bottom', 'left', 'right']);
-export const MASCOT_SPECIES = Object.freeze(['cat', 'clawd', 'whale']);
+export const MASCOT_SPECIES = Object.freeze(['cat', 'clawd', 'whale', 'dragon']);
+export const SCENES = Object.freeze(['aurora', 'ember', 'moon', 'mist', 'dune', 'lagoon']);
+export const HABITATS = Object.freeze(['auto', 'lamp', 'lantern', 'candle', 'campfire', 'crystal', 'starjar', 'cactus', 'hourglass', 'coffee', 'books', 'vinyl']);
+export const MAX_LIBRARY = 16;
 export const MASCOT_SIZES = Object.freeze(['sm', 'md']);
 
 export const ALLOWED_IMAGE_MIMES = Object.freeze([
@@ -36,7 +39,14 @@ export function createDefaultConfig() {
   return {
     enabled: true,
     language: 'auto',
+    themeMode: 'auto',
     darkPalette: 'obsidian',
+    accent: 'follow',
+    intensity: 78,
+    ripple: 'home',
+    dockWidth: 424,
+    hiddenTabs: [],
+    keepOpen: false,
     lightPreset: 'crystal',
     motionLevel: 'smooth',
     smoothCaret: true,
@@ -49,6 +59,10 @@ export function createDefaultConfig() {
     wallpaper: {
       enabled: false,
       kind: 'none',
+      scene: '',
+      library: [],
+      favorites: [],
+      recent: [],
       file: '',
       name: '',
       mime: '',
@@ -66,6 +80,10 @@ export function createDefaultConfig() {
       species: 'cat',
       size: 'md',
       sleepOnIdle: true,
+      group: 'pair',
+      minis: false,
+      winter: false,
+      habitat: 'auto',
     },
   };
 }
@@ -106,19 +124,33 @@ export function normalizeConfig(raw) {
   const wpSrc = src.wallpaper && typeof src.wallpaper === 'object' && !Array.isArray(src.wallpaper) ? src.wallpaper : {};
   const msSrc = src.mascot && typeof src.mascot === 'object' && !Array.isArray(src.mascot) ? src.mascot : {};
 
-  const mime = typeof wpSrc.mime === 'string' ? wpSrc.mime.trim().toLowerCase() : '';
-  const validMime = ALLOWED_IMAGE_MIMES.includes(mime) || ALLOWED_VIDEO_MIMES.includes(mime) ? mime : '';
-  const safeFile = sanitizeSafeFileName(wpSrc.file);
-  let kind = pickEnum(wpSrc.kind, WALLPAPER_KINDS, def.wallpaper.kind);
-  if (safeFile && validMime) {
-    kind = ALLOWED_VIDEO_MIMES.includes(validMime) ? 'video' : 'image';
-  } else if (!safeFile) {
-    kind = 'none';
+  const media = item => {
+    const mime = typeof item?.mime === 'string' ? item.mime.trim().toLowerCase() : '';
+    const file = sanitizeSafeFileName(item?.file);
+    if (!file || ![...ALLOWED_IMAGE_MIMES, ...ALLOWED_VIDEO_MIMES].includes(mime)) return null;
+    return { file, name: sanitizeDisplayName(item.name) || file, mime };
+  };
+  const active = media(wpSrc);
+  const unique = new Map();
+  for (const entry of [active, ...(Array.isArray(wpSrc.library) ? wpSrc.library : [])]) {
+    const item = media(entry);
+    if (item && !unique.has(item.file)) unique.set(item.file, item);
+    if (unique.size === MAX_LIBRARY) break;
   }
+  const scene = pickEnum(wpSrc.scene, SCENES, '');
+  const gallery = new Set([...SCENES, ...unique.keys()]);
+  const subset = (keys, allowed) => [...new Set(Array.isArray(keys) ? keys.filter(k => allowed.has(k)) : [])];
 
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : def.enabled,
     language: pickEnum(src.language, LANGUAGES, def.language),
+    themeMode: pickEnum(src.themeMode, ['auto', 'dark', 'light'], def.themeMode),
+    accent: pickEnum(src.accent, ['follow', 'cobalt', 'iris', 'amber', 'mono'], def.accent),
+    intensity: clampInt(src.intensity, 0, 100, def.intensity),
+    ripple: pickEnum(src.ripple, ['off', 'home', 'all'], def.ripple),
+    dockWidth: clampInt(src.dockWidth, 380, 560, def.dockWidth),
+    hiddenTabs: subset(src.hiddenTabs, new Set(['appearance', 'wallpaper', 'motion', 'mascot'])),
+    keepOpen: src.keepOpen === true,
     darkPalette: pickEnum(src.darkPalette, DARK_PALETTES, def.darkPalette),
     lightPreset: pickEnum(src.lightPreset, LIGHT_PRESETS, def.lightPreset),
     motionLevel: pickEnum(src.motionLevel, MOTION_LEVELS, def.motionLevel),
@@ -130,11 +162,15 @@ export function normalizeConfig(raw) {
     codeFont: sanitizeFontValue(src.codeFont),
     codeLigatures: typeof src.codeLigatures === 'boolean' ? src.codeLigatures : def.codeLigatures,
     wallpaper: {
-      enabled: typeof wpSrc.enabled === 'boolean' ? wpSrc.enabled && Boolean(safeFile) : def.wallpaper.enabled,
-      kind,
-      file: safeFile,
-      name: sanitizeDisplayName(wpSrc.name),
-      mime: validMime,
+      enabled: wpSrc.enabled === true && Boolean(scene || active),
+      kind: active ? ALLOWED_VIDEO_MIMES.includes(active.mime) ? 'video' : 'image' : 'none',
+      file: active?.file || '',
+      name: active?.name || '',
+      mime: active?.mime || '',
+      scene,
+      library: [...unique.values()],
+      favorites: subset(wpSrc.favorites, gallery),
+      recent: subset(wpSrc.recent, gallery).slice(0, 12),
       dim: clampInt(wpSrc.dim, 0, 90, def.wallpaper.dim),
       blur: clampInt(wpSrc.blur, 0, 24, def.wallpaper.blur),
       panelAlpha: clampInt(wpSrc.panelAlpha, 0, 100, def.wallpaper.panelAlpha),
@@ -148,6 +184,10 @@ export function normalizeConfig(raw) {
       enabled: typeof msSrc.enabled === 'boolean' ? msSrc.enabled : def.mascot.enabled,
       species: pickEnum(msSrc.species, MASCOT_SPECIES, def.mascot.species),
       size: pickEnum(msSrc.size, MASCOT_SIZES, def.mascot.size),
+      group: pickEnum(msSrc.group, ['solo', 'pair', 'quad'], def.mascot.group),
+      minis: msSrc.minis === true,
+      winter: msSrc.winter === true,
+      habitat: pickEnum(msSrc.habitat, HABITATS, def.mascot.habitat),
       sleepOnIdle: typeof msSrc.sleepOnIdle === 'boolean' ? msSrc.sleepOnIdle : def.mascot.sleepOnIdle,
     },
   };

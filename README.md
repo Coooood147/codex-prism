@@ -19,21 +19,22 @@
 
 ---
 
-## Key Features
+## Appearance and controls
 
-- **Four Optical Themes**:
-  - **Obsidian Dark** (`#09090B` / `#0E0E11`), **Warm Charcoal** (`#10100F` / `#141413`), **Daylight Crystal** (`#E8EEF6` / `#F4F7FB`), and **Warm Alabaster** (`#EBE6DC` / `#F6F4EE`), mapped cleanly onto Codex Desktop's native CSS tokens (`--codex-base-*`, `--color-surface*`, `--app-color-background-*`).
-  - Automatic dark/light mode tracking plus **Host Native** passthrough.
-- **Prism Dock (`Alt + Shift + P`)**:
-  - Clean Shadow DOM side dock anchored via a prism button on the right side of the Codex title bar (respecting `navigator.windowControlsOverlay` and native caption buttons).
-  - 5 organized tabs: **Appearance**, **Wallpaper**, **Motion & Fonts**, **Mascots**, and **System & About**.
-- **Static & Live Video Wallpaper Studio**:
-  - Local read-only import of images (`PNG`, `JPG`, `WebP`, `GIF`, `AVIF` up to 25 MB) and looping videos (`MP4`, `WebM` up to 50 MB), stored under `%USERPROFILE%\.codex-prism\wallpapers\`.
-  - Controls for dim scrim, blur radius, panel opacity, user bubble opacity, conversation veil, fit/position, and **automatic `0fps` video pause when unfocused**.
-  - Protected popovers, menus, dialogs, and tooltips so overlay readability is preserved.
-- **Motion, Smooth Caret, Typography & Pixel Companions**:
-  - Damped motion presets (`smooth` / `reduced` / `off`), lightweight focus-only smooth caret for `.ProseMirror` / `textarea`, custom UI & code fonts with ligatures, bubble styles (`prism` / `aura` / `classic`), corner geometry, and ambient glow.
-  - Optional pixel companions (**Pixel Cat**, **Clawd**, **Deepy Whale**) anchored cleanly to the composer top edge with drag-to-nudge, click interactions, typing bounce, and idle sleep.
+Use **Alt + Shift + P** or the title bar prism. Drag the left edge to resize the drawer from 380 to 560 px, or double-click to restore 424 px. Pinning reserves room for the conversation when the window is wide enough. Press **1–5** while the drawer has focus or **Esc** to close it. Right-click a tab to hide it. Use Undo or System to restore it.
+
+| Tab | Features |
+| --- | --- |
+| Look | Obsidian, Charcoal, Crystal, and Alabaster previews. Follow Codex remembers a palette for each appearance. Picking the other brightness switches to manual mode. Native colors, accents, bubble materials, corners, edge light and glyph ripples are adjustable. |
+| Gallery | Six locally drawn landscapes, favorites, recent selections and up to 16 local imports. Images support PNG, JPEG, WebP, GIF and AVIF up to 25 MB. MP4 and WebM videos up to 50 MB pause on blur by default. |
+| Motion | Off, Minimal, Smooth and Ultra, plus local UI and code fonts and ligatures. Smooth caret is scoped to focused rich text composers. Smooth and Ultra follow IME composition and snap across lines. The OS manages candidate windows and selection. Textareas and reduced motion keep the native caret. |
+| Pets | The cat and Clawd pair is the default. Choose one, two or all four companions, including the dragon and whale. Try drag, hold, stacking, miniature crabs, 11 time-based ornaments, the discovery log and optional winter effects. |
+| System | Enable Prism, choose language, restore hidden tabs or reset appearance without losing the gallery and favorites. |
+
+Imported copies and thumbnails stay under `%USERPROFILE%\.codex-prism\wallpapers`. Removing an import deletes its managed copy and retains source files and migrated backups. Discovery progress uses Prism-specific local storage keys. Wallpaper starts off. Use the compatibility probe below to check anchors after a host update.
+
+## Runtime
+
 - **Zero-Modification Architecture (Survives Codex Updates)**:
   - Never touches `WindowsApps` binaries, `app.asar`, auth credentials, or Codex internal SQLite databases.
   - Dynamically resolves the latest `OpenAI.Codex` MSIX `PackageFamilyName` and `DevToolsActivePort` at runtime via Windows `IActivationManager` (`--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`).
@@ -44,9 +45,10 @@
 
 ## Quick Start (Windows, Node.js >= 22)
 
-Zero third-party `npm` dependencies required:
+Installation and normal use require no third-party `npm` dependencies. If you have the source archive, extract it, open PowerShell in the `codex-prism` folder containing `package.json`, and start at step 1.
 
 ```powershell
+# Only run the next two lines when installing from the remote repository
 git clone https://github.com/XiGuaOhh/codex-prism.git
 cd codex-prism
 
@@ -85,6 +87,17 @@ npm test         # Unit tests (schema, CDP target filter, runtime bundle syntax,
 npm run test:gates  # Privacy, security, and GPL-3.0 / NOTICE compliance check
 npm run probe    # Read-only Codex Desktop DOM & CSS token probe
 ```
+
+### Optional browser regression tests
+
+The renderer suite uses `playwright-core` and an installed copy of Microsoft Edge. You can set `PRISM_BROWSER_PATH` to a Chromium executable. Tests use an isolated sample page and have no access to Codex conversations.
+
+```powershell
+npm install --no-save --package-lock=false playwright-core@1.66.0
+npm run test:renderer
+```
+
+The suite compares rendered pixels in the sidebar and transcript with and without wallpaper, checks the composer footer at two window widths, and simulates Chinese composition, selection, line breaks and scrolling.
 
 ---
 

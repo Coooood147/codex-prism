@@ -23,6 +23,7 @@ import {
   ensureDataDirs,
   getPaths,
   readConfig,
+  readPreviews,
   resolveWallpaperFilePath,
   saveWallpaperBuffer,
   updateConfigPatch,
@@ -70,7 +71,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
 
   let stopping = false;
   const sessions = new Map(); // targetId -> { session, pushedRevision, pushedMediaKey }
-  const uploads = new Map();
+  const uploads = new WeakMap();
   let lastVerifiedPort = 0;
   let lastBareCheckAt = 0;
   let bareCodexRunning = false;
@@ -93,7 +94,22 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
   }
 
-  async function pushStateToSession(entry, cfg, forceMedia = false) {
+  // Serialize the chunk stream per window. Initial sync, a gallery click and a
+  // poll can otherwise interleave chunks in the same renderer buffer.
+  function pushStateToSession(entry, cfg, forceMedia = false) {
+    const queued = entry.sync;
+    const send = () => {
+      if (entry.session.closed || stopping) return;
+      return deliver(entry, queued ? readConfig(homeDir) : cfg, forceMedia);
+    };
+    const pending = (queued || Promise.resolve()).then(send);
+    const clear = () => { if (entry.sync === pending) entry.sync = null; };
+    pending.then(clear, clear);
+    entry.sync = pending;
+    return pending;
+  }
+
+  async function deliver(entry, cfg, forceMedia) {
     const { session } = entry;
     const rev = computeConfigRev(cfg);
     const mKey = currentMediaKey(cfg);
@@ -111,11 +127,14 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       }
     }
 
+    const libraryKey = cfg.wallpaper.library.map(x => x.file).join('|');
     const payloadCfg = { ...cfg, _revision: rev };
+    if (forceMedia || entry.libraryKey !== libraryKey) payloadCfg._thumbs = readPreviews(cfg.wallpaper, homeDir);
     await session.evaluate(
       `window.__codexPrismApplyHostState && window.__codexPrismApplyHostState(${JSON.stringify(payloadCfg)}, ${JSON.stringify(needMedia)})`,
       { awaitPromise: true, timeoutMs: 15000 }
     );
+    entry.libraryKey = libraryKey;
     entry.pushedRevision = rev;
     entry.pushedMediaKey = mKey;
   }
@@ -140,31 +159,42 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
     const type = String(msg?.type || '');
     if (type === 'requestSync') {
+      if (entry.attaching) return;
       const cfg = readConfig(homeDir);
       pushStateToSession(entry, cfg, true).catch((err) => {
         appendLog(`Initial sync warning: ${err?.message || err}`, homeDir);
       });
       return;
     }
-    if (type === 'saveConfig') {
-      const nextCfg = writeConfig(msg.config, homeDir);
+    if (type === 'patchConfig') {
+      const patch = msg.patch;
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
+      if (patch.wallpaper && typeof patch.wallpaper !== 'object') return;
+      if (patch.wallpaper) {
+        const { wallpaper } = readConfig(homeDir);
+        const selected = wallpaper.library.find(x => x.file === patch.wallpaper.file);
+        for (const field of ['library', 'file', 'mime', 'kind', 'name']) delete patch.wallpaper[field];
+        if (selected) Object.assign(patch.wallpaper, selected);
+      }
+      const nextCfg = updateConfigPatch(patch, homeDir);
       configRev = computeConfigRev(nextCfg);
-      entry.pushedRevision = configRev;
-      broadcastState(nextCfg, { forceMedia: false, skipEntry: entry }).catch(() => {});
+      const mediaChange = currentMediaKey(nextCfg) !== entry.pushedMediaKey;
+      if (!mediaChange && !entry.sync) entry.pushedRevision = configRev;
+      broadcastState(nextCfg, { skipEntry: mediaChange || entry.sync ? null : entry }).catch(() => {});
       return;
     }
     if (type === 'resetConfig') {
       const cur = readConfig(homeDir);
       const def = createDefaultConfig();
       // Preserve imported wallpaper reference unless user removes it explicitly
-      def.wallpaper = { ...def.wallpaper, file: cur.wallpaper.file, name: cur.wallpaper.name, mime: cur.wallpaper.mime, kind: cur.wallpaper.kind, enabled: false };
+      def.wallpaper = { ...def.wallpaper, file: cur.wallpaper.file, name: cur.wallpaper.name, mime: cur.wallpaper.mime, kind: cur.wallpaper.kind, library: cur.wallpaper.library, favorites: cur.wallpaper.favorites, recent: cur.wallpaper.recent, enabled: false };
       const nextCfg = writeConfig(def, homeDir);
       configRev = computeConfigRev(nextCfg);
       broadcastState(nextCfg, { forceMedia: false }).catch(() => {});
       return;
     }
     if (type === 'wallpaperClear') {
-      const nextCfg = clearWallpaper(homeDir);
+      const nextCfg = clearWallpaper(homeDir, msg.file);
       configRev = computeConfigRev(nextCfg);
       broadcastState(nextCfg, { forceMedia: true }).catch(() => {});
       return;
@@ -173,10 +203,11 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       const id = String(msg.id || '');
       const mime = String(msg.mime || '').toLowerCase();
       const totalChunks = Number(msg.totalChunks || 0);
-      if (!id || (!ALLOWED_IMAGE_MIMES.includes(mime) && !ALLOWED_VIDEO_MIMES.includes(mime)) || totalChunks < 1 || totalChunks > 512) {
+      if (!id || !Number.isInteger(totalChunks) || (!ALLOWED_IMAGE_MIMES.includes(mime) && !ALLOWED_VIDEO_MIMES.includes(mime)) || totalChunks < 1 || totalChunks > 512) {
         return;
       }
-      uploads.set(id, {
+      uploads.set(entry, {
+        id, thumb: msg.thumb,
         name: String(msg.name || 'wallpaper').slice(0, 128),
         mime,
         totalChunks,
@@ -186,7 +217,8 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       return;
     }
     if (type === 'wallpaperChunk') {
-      const up = uploads.get(String(msg.id || ''));
+      const up = uploads.get(entry);
+      if (up?.id !== msg.id || msg.data?.length > CHUNK_CHARS) return;
       const idx = Number(msg.index);
       if (!up || !Number.isInteger(idx) || idx < 0 || idx >= up.totalChunks || typeof msg.data !== 'string') return;
       if (up.chunks[idx] === undefined) up.received += 1;
@@ -195,17 +227,20 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
     if (type === 'wallpaperCommit') {
       const id = String(msg.id || '');
-      const up = uploads.get(id);
-      uploads.delete(id);
+      const up = uploads.get(entry);
+      if (up?.id !== id) return;
+      uploads.delete(entry);
       if (!up || up.received !== up.totalChunks) return;
       try {
         const buf = Buffer.from(up.chunks.join(''), 'base64');
         const maxBytes = ALLOWED_VIDEO_MIMES.includes(up.mime) ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
         if (buf.byteLength === 0 || buf.byteLength > maxBytes) return;
-        const saved = saveWallpaperBuffer({ buffer: buf, name: up.name, mime: up.mime }, homeDir);
+        const saved = saveWallpaperBuffer({ buffer: buf, name: up.name, mime: up.mime, thumb: up.thumb }, homeDir);
         configRev = computeConfigRev(saved.config);
-        broadcastState(saved.config, { forceMedia: true, skipEntry: entry }).catch(() => {});
+        broadcastState(saved.config, { forceMedia: true }).catch(() => {});
       } catch (err) {
+        const reason = err?.message === 'library-full' ? 'full' : 'failed';
+        entry.session.evaluate(`window.__codexPrismMediaError?.("${reason}")`).catch(() => {});
         appendLog(`Wallpaper save error: ${err?.message || err}`, homeDir);
       }
     }
@@ -302,14 +337,17 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
             try {
               const session = new CdpSession(page.webSocketDebuggerUrl, endpoint.port);
               await session.connect();
-              entry = { session, pushedRevision: '', pushedMediaKey: '', bundleVersion: '' };
+              entry = { session, attaching: true, pushedRevision: '', pushedMediaKey: '', bundleVersion: '' };
               session.onBinding((payload) => handleBindingPayload(entry, payload));
               await session.installOnNewDocument(bundleScript);
               await session.evaluate(bundleScript, { timeoutMs: 10000 });
               entry.bundleVersion = bundleVersion;
+              entry.attaching = false;
               sessions.set(page.id, entry);
               await pushStateToSession(entry, cfg, true);
             } catch (err) {
+              entry?.session.close();
+              sessions.delete(page.id);
               appendLog(`Attach window ${page.id} failed: ${err?.message || err}`, homeDir);
             }
           } else {
@@ -317,8 +355,10 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
               await entry.session.ensureBinding();
               const liveVer = await entry.session.evaluate('window.__codexPrismVersion || ""', { timeoutMs: 3000 });
               if (liveVer !== bundleVersion) {
+                entry.attaching = true;
                 await entry.session.installOnNewDocument(bundleScript);
                 await entry.session.evaluate(bundleScript, { timeoutMs: 10000 });
+                entry.attaching = false;
                 entry.bundleVersion = bundleVersion;
                 await pushStateToSession(entry, cfg, true);
               } else if (nextCfgRev !== configRev || entry.pushedRevision !== nextCfgRev || entry.pushedMediaKey !== currentMediaKey(cfg)) {

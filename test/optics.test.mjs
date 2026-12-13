@@ -1,0 +1,115 @@
+/* Codex Prism · GPL-3.0-only · 2026-12-14 */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createDefaultConfig, normalizeConfig, MAX_LIBRARY, SCENES, HABITATS } from '../src/config/schema.mjs';
+import { saveWallpaperBuffer, clearWallpaper, updateConfigPatch, readConfig, readPreviews, ensureDataDirs } from '../src/config/store.mjs';
+import { compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
+
+test('older settings preserve the linked image and do not turn on a wallpaper', () => {
+  const old = { wallpaper:{ enabled:false, file:'migrated-background.png', mime:'image/png' }, mascot:{ species:'whale', size:'sm' } };
+  const cfg = normalizeConfig(old);
+  assert.equal(cfg.wallpaper.enabled,false);
+  assert.equal(cfg.wallpaper.library[0].file,old.wallpaper.file);
+  assert.equal(cfg.mascot.species,'whale');
+  assert.equal(cfg.mascot.size,'sm');
+  assert.equal(cfg.mascot.group,'pair');
+  assert.deepEqual(normalizeConfig(cfg),cfg);
+  assert.deepEqual(normalizeConfig(null),createDefaultConfig());
+  assert.deepEqual(createDefaultConfig(),JSON.parse(fs.readFileSync(new URL('../config.example.json',import.meta.url))));
+});
+
+test('the dock has bounded width, a reachable system tab and validated visual settings', () => {
+  const settings = normalizeConfig({
+    dockWidth:876, hiddenTabs:['appearance','wallpaper','system','wallpaper','other'], motionLevel:'ultra',
+    themeMode:'light', accent:'iris', intensity:500, mascot:{ group:'quad',habitat:'unknown',minis:true },
+    wallpaper:{ enabled:true, scene:'aurora', favorites:['aurora','aurora','../../hidden.png'], recent:['moon','x'],
+      library:[{file:'../escape.png',mime:'image/png'}, {file:'file.bin',mime:'text/html'}] },
+  });
+  assert.equal(settings.dockWidth,560);
+  assert.equal(normalizeConfig({dockWidth:0}).dockWidth,380);
+  assert.deepEqual(settings.hiddenTabs,['appearance','wallpaper']);
+  assert.equal(settings.intensity,100);
+  assert.equal(settings.themeMode,'light');
+  assert.equal(settings.mascot.habitat,'auto');
+  assert.equal(settings.mascot.group,'quad');
+  assert.equal(settings.motionLevel,'ultra');
+  assert.deepEqual(settings.wallpaper.library,[]);
+  assert.equal(settings.wallpaper.enabled,true);
+  assert.deepEqual(settings.wallpaper.favorites,['aurora']);
+  assert.deepEqual(settings.wallpaper.recent,['moon']);
+  assert.equal(normalizeConfig({wallpaper:{scene:'../other',enabled:true}}).wallpaper.enabled,false);
+});
+
+function isolated(t) {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'codex-prism-gallery-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+test('library deduplicates, stores thumbnails separately and preserves the migrated backup', t => {
+  const home=isolated(t);
+  const migrated='migrated-background.png';
+  const backup=path.join(ensureDataDirs(home).wallpapersDir,migrated);
+  fs.writeFileSync(backup,'kept');
+  updateConfigPatch({wallpaper:{file:migrated,mime:'image/png'}},home);
+  const sample={buffer:Buffer.from([1,2,3]),name:'lake.jpg',mime:'image/jpeg',thumb:'/9j/4AAQ'};
+  const a=saveWallpaperBuffer(sample,home);
+  const b=saveWallpaperBuffer({...sample,name:'sea.jpg',buffer:Buffer.from([8,9])},home);
+  assert.ok(fs.existsSync(a.target));
+  assert.equal(saveWallpaperBuffer(sample,home).fileName,a.fileName);
+  const {wallpaper}=readConfig(home);
+  assert.equal(wallpaper.library.length,3);
+  assert.deepEqual(wallpaper.recent,[a.fileName,b.fileName]);
+  assert.equal(readPreviews(wallpaper,home)[a.fileName],'data:image/jpeg;base64,'+sample.thumb);
+  assert.ok(!JSON.stringify(wallpaper).includes(sample.thumb));
+  updateConfigPatch({wallpaper:{scene:'moon',favorites:['moon',a.fileName]}},home);
+  clearWallpaper(home,migrated);
+  assert.equal(fs.readFileSync(backup,'utf8'),'kept');
+  const after=clearWallpaper(home,a.fileName);
+  assert.ok(!fs.existsSync(a.target));
+  assert.ok(!fs.existsSync(a.target+'.preview'));
+  assert.ok(fs.existsSync(b.target));
+  assert.equal(after.wallpaper.enabled,true);
+  assert.equal(after.wallpaper.scene,'moon');
+  assert.deepEqual(after.wallpaper.favorites,['moon']);
+  clearWallpaper(home,'not-registered');
+  assert.deepEqual(readConfig(home),after);
+});
+
+test('full gallery does not evict saved files', t => {
+  const home=isolated(t);
+  const add=n=>saveWallpaperBuffer({buffer:Buffer.from([n]),name:'image',mime:'image/webp'},home);
+  const first=add(0);
+  for(let i=1;i<MAX_LIBRARY;i++) add(i);
+  assert.throws(()=>add(100),/library-full/);
+  assert.ok(fs.existsSync(first.target));
+  assert.equal(add(0).fileName,first.fileName);
+  assert.equal(readConfig(home).wallpaper.library.length,MAX_LIBRARY);
+});
+
+test('compiled renderer exits without side effects for unsupported windows', () => {
+  const {script,version}=compileRuntimeBundle();
+  assert.equal(compileRuntimeBundle({accent:'amber',uiFont:'name $$ $&'}).version,version);
+  assert.ok(!script.includes('data-testid='));
+  for (const [kind,search,protocol] of [['extension','','app:'],['avatar','','app:'],['pet','','app:'],['electron','?initialRoute=/avatar-overlay','app:'],['electron','','https:']]) {
+    const window={};window.top=window;
+    vm.runInNewContext(script,{window,document:{documentElement:{dataset:{codexWindowType:kind}}},location:{protocol,host:'-',pathname:'/index.html',search},URLSearchParams});
+    assert.deepEqual(Object.keys(window),['top']);
+  }
+});
+
+test('the local rig, gallery, and motion presets stay in sync with desktop settings', () => {
+  const read=file=>fs.readFileSync(new URL('../src/runtime/optics/'+file+'.js',import.meta.url),'utf8');
+  const context=vm.createContext({window:{},performance});
+  vm.runInContext(read('rig')+'\n'+read('spring'),context);
+  assert.deepEqual([...vm.runInContext('mascotRig.HABITAT_MODES',context)],HABITATS.slice(1));
+  const spring=vm.runInContext('springLinear("snappy")',context);
+  assert.equal(spring.samples[0],0);
+  assert.equal(spring.samples.at(-1),1);
+  assert.ok(spring.durationMs>0);
+  const scenes=fs.readFileSync(new URL('../src/runtime/scenes.js',import.meta.url),'utf8');
+  assert.deepEqual([...vm.runInContext(scenes+'\nObject.keys(landscapePalettes)',context)],SCENES);
+});

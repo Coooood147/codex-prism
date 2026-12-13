@@ -29,6 +29,7 @@
     "doctor": "node bin/codex-prism.mjs doctor",
     "probe": "node src/tools/probe-codex-compat.mjs",
     "test": "node --test test/*.test.mjs",
+    "test:renderer": "node --test test/renderer.browser.mjs",
     "test:gates": "node src/tools/privacy-gate.mjs"
   },
   "keywords": [

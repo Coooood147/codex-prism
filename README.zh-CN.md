@@ -14,25 +14,27 @@
 
 > **非官方声明、上游署名与开源协议说明**
 >
-> - **Codex Prism 是独立开源的非官方衍生移植项目**，灵感与核心光学 UI 设计源自 [**RMvdesi**](https://github.com/RMvdesi) 的 [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism)，针对 **OpenAI Codex Desktop**（Windows MSIX）重新测绘并独立实现。本项目**与 OpenAI LLC 及 RMvdesi 均无任何官方隶属或背书关系**。
+> - **Codex Prism 是独立开源的非官方衍生移植项目**，移植了 [**RMvdesi**](https://github.com/RMvdesi) 的 [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism) 的像素伙伴、棱镜边光、波纹与光标等模块，并针对 **OpenAI Codex Desktop**（Windows MSIX）重做了面板、壁纸和窗口适配。本项目**与 OpenAI LLC 及 RMvdesi 均无任何官方隶属或背书关系**。
 > - 本项目整体遵循 **GNU General Public License v3.0（`GPL-3.0-only`）** 开源，所有上游版权声明、衍生修改说明与第三方开源致谢均完整保留于 [`LICENSE`](./LICENSE)、[`NOTICE`](./NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
 ---
 
-## 核心特性
+## 外观和交互
 
-- **四套深浅光学主题 + 原生透传**
-  - **Obsidian Dark**（深邃黑曜 `#09090B` / `#0E0E11`）、**Warm Charcoal**（暖炭玄岩 `#10100F` / `#141413`）、**Daylight Crystal**（白昼冷晶 `#E8EEF6` / `#F4F7FB`）、**Warm Alabaster**（暖白画册 `#EBE6DC` / `#F6F4EE`），精准映射至 Codex 原生 CSS Token（`--codex-base-*`、`--color-surface*`、`--app-color-background-*` 等），自动跟随浅色/深色外观切换。
-- **右侧贴边 Prism Dock 控制坞（`Alt + Shift + P`）**
-  - Shadow DOM 隔离渲染，标题栏棱镜触发按钮自动适配 `windowControlsOverlay` 并避让窗口控制按钮。
-  - 内置 5 大页签：**外观**、**壁纸**、**动效与字体**、**桌宠**、**系统与关于**（内含完整 GPL-3.0 与上游署名）。
-- **动静态壁纸工作室**
-  - 纯本机只读导入图片（`PNG` / `JPG` / `WebP` / `GIF` / `AVIF`，上限 25 MB）与动态循环视频（`MP4` / `WebM`，上限 50 MB），统一持久化存储在 `%USERPROFILE%\.codex-prism\wallpapers\`。
-  - 支持背景遮罩、模糊程度、面板不透明度、用户气泡不透明度、对话蒙版、铺满/完整显示与对齐方式调节，并支持**窗口失焦自动 `0fps` 暂停视频**。
-  - 强制保护弹窗、右键菜单、下拉列表与 Tooltip 底色，确保开启壁纸或高透明面板后依然清晰可读。
-- **动效、丝滑光标、字体与像素伙伴**
-  - 阻尼动效档位（顺滑 / 减弱 / 关闭）、`.ProseMirror` / `textarea` 聚焦限定丝滑光标、自定义 UI/代码字体与连字开关、气泡材质（棱镜玻璃 `prism` / 柔雾 `aura` / 经典 `classic`）及底部氛围微光。
-  - 可选像素伙伴（**小紫猫** / **Clawd** / **Deepy 像素鲸**），锚定在输入框顶部边缘，支持拖动微调、点击互动、打字微动及空闲自动休眠。
+按 **Alt + Shift + P** 或点击标题栏右侧的棱镜。拖动面板左缘可在 380 到 560 像素之间调宽度，双击恢复到 424 像素。图钉可固定面板，窗口够宽时对话区会自动让位。在面板内按 **1–5** 切换页签，按 **Esc** 收起。右键页签可隐藏，误操作后可以撤销，也可以从系统页重新显示。
+
+| 页签 | 用法 |
+| --- | --- |
+| 外观 | 黑曜、暖炭、冷晶和暖白提供即时预览。跟随 Codex 时会记住深色和浅色各自的偏好，点击跨明暗的预览会切换到手动模式。另可选原生配色、强调色、气泡材质、圆角、光效强度和字符波纹。 |
+| 壁纸 | 六幅内置风景由本机绘制。支持收藏、最近使用和本地图库，最多保留 16 个本地文件。图片支持 PNG、JPEG、WebP、GIF、AVIF，最大 25 MB。视频支持 MP4 或 WebM，最大 50 MB，默认失焦暂停。 |
+| 动效 | 关闭、轻微、顺滑和灵动四档。顺滑和灵动模式下，平滑光标跟随中文组词与连续输入，换行时直接定位。选区和候选框仍由系统处理。普通文本域、轻微模式和减少动效时使用原生光标。可选择本机界面与代码字体以及连字。 |
+| 伙伴 | 默认是紫猫和 Clawd。可切换单只、双宠或四只同台，另有小龙、蓝鲸、迷你蟹、11 种昼夜摆件、互动图鉴和冬装落雪。点击、长按、拖动或把伙伴叠起来。 |
+| 系统 | 总开关、语言、页签管理与界面重置。重置会保留图库和收藏。 |
+
+导入的副本和缩略图保存在 `%USERPROFILE%\.codex-prism\wallpapers`。移除会删除图库里的导入副本，保留源文件和迁移备份。互动进度保存在本机窗口的 Prism 专用存储键中。壁纸默认关闭。应用更新后可以通过下文的探针检查布局兼容性。
+
+## 运行方式
+
 - **零修改官方安装包 · 更新与重启自动生效**
   - **绝不修改** `WindowsApps` 程序目录、`app.asar`、登录凭据或 Codex 内部 SQLite 数据库。
   - 通过 Windows `IActivationManager` 动态检索最新 `OpenAI.Codex` MSIX 包并附加本机回环调试参数（`--remote-debugging-port=0 --remote-debugging-address=127.0.0.1`）。
@@ -42,9 +44,10 @@
 
 ## 快速安装与使用（Windows · Node.js >= 22）
 
-全程**零第三方 `npm` 依赖**：
+运行和安装无需第三方 `npm` 依赖。使用源码压缩包时，先解压并在包含 `package.json` 的 `codex-prism` 目录打开 PowerShell，直接从第 1 步开始。
 
 ```powershell
+# 仅从远程仓库安装时执行以下两行
 git clone https://github.com/XiGuaOhh/codex-prism.git
 cd codex-prism
 
@@ -82,3 +85,14 @@ npm test            # 运行单元测试（配置规范、目标过滤、前端�
 npm run test:gates  # 运行开源隐私泄露、危险操作与 GPL-3.0 署名门禁自检
 npm run probe       # 运行只读 Codex 窗口 DOM 锚点探针
 ```
+
+### 可选的浏览器回归测试
+
+以下命令只为测试安装 `playwright-core`，默认使用已安装的 Microsoft Edge。也可以设置环境变量 `PRISM_BROWSER_PATH` 指向 Chromium 浏览器。测试使用独立的示例页面，不读取 Codex 对话。
+
+```powershell
+npm install --no-save --package-lock=false playwright-core@1.66.0
+npm run test:renderer
+```
+
+测试会对比侧栏和对话区开启壁纸前后的像素，检查宽窄窗口下的底部遮罩，并模拟拼音输入、选字、换行和滚动。

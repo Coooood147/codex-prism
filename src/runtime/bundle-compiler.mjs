@@ -1,40 +1,57 @@
-/**
- * Codex Prism — Self-Contained Renderer Bundle Compiler
- * Combines CSS + runtime modules into a deterministic hashed script ready for CDP injection.
- * Licensed under GPL-3.0-only
- */
+/* Codex Prism · GPL-3.0-only · 2026-12-14
+ * Keep the port scoped to one closure. The previous build must dispose before
+ * any replacement factories or listeners are created. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createDefaultConfig, normalizeConfig } from '../config/schema.mjs';
+import { createDefaultConfig, normalizeConfig, SCENES, HABITATS, MAX_LIBRARY } from '../config/schema.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const RUNTIME_FILES = [
-  'wallpaper-engine.js',
-  'smooth-caret.js',
-  'mascot-companion.js',
-  'prism-dock.js',
-  'runtime-entry.js',
+const scripts = [
+  'optics/spring.js', 'optics/ripple-core.js', 'optics/rim.js', 'optics/caret.js',
+  'optics/bond.js', 'optics/winter.js', 'optics/rig.js',
+  'scenes.js', 'wallpaper-engine.js', 'smooth-caret.js', 'mascot-companion.js',
+  'conversation.js', 'dock-views.js', 'prism-dock.js', 'runtime-entry.js',
 ];
+const styles = ['theme-styles.css'];
+const dock = ['optics/dock-tokens.css', 'optics/dock-layout.css', 'dock.css'];
+const cache = new Map();
+let lastTemplate;
+
+function readPart(name) {
+  const url = new URL(name, import.meta.url);
+  const stat = fs.statSync(url);
+  const stamp = stat.mtimeMs + '/' + stat.size;
+  if (cache.get(name)?.stamp !== stamp) {
+    cache.set(name, { stamp, source: fs.readFileSync(url, 'utf8') });
+    lastTemplate = null;
+  }
+  return cache.get(name).source;
+}
 
 export function compileRuntimeBundle(initialConfig = createDefaultConfig()) {
-  const css = fs.readFileSync(path.join(__dirname, 'theme-styles.css'), 'utf8');
-  const parts = RUNTIME_FILES.map((name) => fs.readFileSync(path.join(__dirname, name), 'utf8'));
-
-  const hash = crypto.createHash('sha256');
-  hash.update(css);
-  for (const part of parts) hash.update(part);
-  const version = hash.digest('hex').slice(0, 12);
-
-  const safeCfg = normalizeConfig(initialConfig);
-  const joined = parts.join('\n;\n');
-
-  const compiled = joined
-    .replaceAll("'__CODEX_PRISM_VERSION__'", () => JSON.stringify(version))
-    .replaceAll("'__CODEX_PRISM_CSS__'", () => JSON.stringify(css))
-    .replaceAll('__CODEX_PRISM_INITIAL_CONFIG__', () => JSON.stringify(safeCfg));
-
-  return { version, script: compiled };
+  [...scripts, ...styles, ...dock].forEach(readPart);
+  if (!lastTemplate) {
+    const data = JSON.stringify({ scenes: SCENES, habitats: HABITATS, maxLibrary: MAX_LIBRARY });
+    const body = `(() => {
+      'use strict';
+      const win = window, doc = document;
+      let de = doc.documentElement;
+      if (win.top !== win || location.protocol !== 'app:' || location.host !== '-') return;
+      if (!['/index.html', '/detached-window.html'].includes(location.pathname)) return;
+      if (new URLSearchParams(location.search).get('initialRoute')?.startsWith('/avatar-overlay')) return;
+      const excluded = () => ['extension', 'avatar', 'pet'].includes(de?.dataset.codexWindowType);
+      if (excluded()) return;
+      const VERSION = '__VERSION__';
+      if (win.__codexPrismVersion === VERSION && doc.getElementById('codex-prism-dock-host')) return;
+      win.__codexPrismDispose?.();
+      const STYLE_CSS = ${JSON.stringify(styles.map(readPart).join('\n'))};
+      const DOCK_CSS = ${JSON.stringify(dock.map(readPart).join('\n'))};
+      const catalogs = ${data};
+      const initial = __CONFIG__;
+      ${scripts.map(readPart).join('\n;\n')}
+    })()`;
+    const version = crypto.createHash('sha256').update(body).digest('hex').slice(0, 12);
+    lastTemplate = { version, body: body.replace('__VERSION__', version) };
+  }
+  const cfg = JSON.stringify(normalizeConfig(initialConfig));
+  return { version: lastTemplate.version, script: lastTemplate.body.replace('__CONFIG__', () => cfg) };
 }

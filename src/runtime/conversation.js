@@ -1,0 +1,237 @@
+/* Codex Prism · GPL-3.0-only · 2026-12-14
+ * Bind the upstream horizon, ripple field and pointer optics to visible Codex
+ * surfaces. Never replace transcript nodes or animate historical turns. */
+function mountConversation() {
+  let pane, composer, rim, layer, sky, glyphs, waves, gridKey;
+  let streaming = false, home = false, focused = false;
+  let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
+  let pointer = null, lastPointer = 0;
+  const host = doc.getElementById('root');
+  const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
+  const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface]';
+  const active = new Set();
+  const resize = new ResizeObserver(scheduleScan);
+  const observed = new Set();
+  function animate(el, frames, opts) {
+    if (!moving() || !el?.animate) return;
+    const anim = el.animate(frames, opts);
+    active.add(anim);
+    anim.onfinish = anim.oncancel = () => active.delete(anim);
+  }
+  function releaseRim() {
+    rim?.teardown();
+    rim = null;
+    if (composer) {
+      composer.removeAttribute('data-codex-prism-prism-box');
+      for (const key of ['--ag-px','--ag-py']) composer.style.removeProperty(key);
+    }
+  }
+  function syncRim() {
+    if (!composer || !moving() || !config.intensity) return releaseRim();
+    if (!rim) {
+      setAttr(composer, 'data-codex-prism-prism-box', 1);
+      rim = rimCore.createPrismRimCanvasController({
+        isDestroyed: () => disposed, isDarkTheme: () => mode() === 'dark',
+        motionReduced: () => !moving(), getMinFrameGapMs: () => motion() === 'ultra' ? 8 : 15,
+        getAmbientIntensity: () => config.intensity / 100, getAccentTone: spectrum,
+        canMountRealCanvas: el => el === composer || el.hasAttribute('data-user-message-bubble'),
+        setAttrIfChanged: setAttr, runGuardedMut: fn => fn(), onComposerRimUpdate: mascot.light,
+      });
+    }
+    rim.rescanNow();
+    rim.mountNewBoxes();
+  }
+  function releaseSky() {
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    sky?.dispose();
+    glyphs?.dispose();
+    layer?.remove();
+    sky = glyphs = waves = layer = gridKey = pointer = null;
+  }
+  function syncSky() {
+    const field = config.ripple === 'all' || (home && config.ripple === 'home');
+    if (!pane || !config.enabled || config.intensity === 0 || (!config.ambientGlow && !field)) return releaseSky();
+    if (!layer) {
+      layer = doc.createElement('div');
+      layer.className = 'cp-atmosphere';
+      layer.setAttribute('aria-hidden','true');
+      pane.prepend(layer);
+    }
+    layer.dataset.home = +home;
+    const w = pane.clientWidth, h = pane.clientHeight;
+    if (!w || !h) return;
+    if (config.ambientGlow && !sky) {
+      const cv = doc.createElement('canvas');
+      cv.className = 'cp-horizon';
+      layer.prepend(cv);
+      sky = rippleCore.mountBrandHorizonGlow(cv, { width:0, height:0, conv:!home });
+    } else if (!config.ambientGlow && sky) {
+      sky.dispose(); sky = null;
+      layer.querySelector('.cp-horizon')?.remove();
+    }
+    sky?.resize(w, Math.min(h, home ? 540 : 340), Math.min(1.25,devicePixelRatio));
+    sky?.invalidate();
+    if (field && gridKey !== w + '/' + h) {
+      const cols = Math.ceil(w / rippleCore.RIPPLE.cellWidth), rows = Math.ceil(h / rippleCore.RIPPLE.cellHeight);
+      const cv = layer.querySelector('.cp-runes') || doc.createElement('canvas');
+      cv.className = 'cp-runes';
+      if (!cv.isConnected) layer.append(cv);
+      cv.width = w; cv.height = h;
+      waves = rippleCore.createWaveField(cols,rows);
+      if (glyphs) glyphs.resize(cols,rows,waves,1);
+      else glyphs = rippleCore.createGlyphField(cv,cols,rows,waves,{});
+      gridKey = w + '/' + h;
+    } else if (!field && glyphs) {
+      glyphs.dispose();
+      glyphs = gridKey = waves = pointer = null;
+      layer.querySelector('.cp-runes')?.remove();
+    }
+    glyphs?.invalidate();
+    wake(360);
+  }
+
+  // Paint once at rest. Focus, typing, a ripple or a response transition wake
+  // the renderer for a bounded interval. No permanent animation loop.
+  function wake(duration = 0) {
+    if (!layer || doc.hidden || disposed) return;
+    if (moving() && doc.hasFocus()) wakeUntil = Math.max(wakeUntil, performance.now() + duration);
+    if (!frameId) frameId = requestAnimationFrame(draw);
+  }
+  function draw(now) {
+    frameId = 0;
+    if (disposed || !layer || doc.hidden) return;
+    const still = !moving() || !doc.hasFocus() || now >= wakeUntil;
+    const dt = now - last;
+    if (!still && dt < (motion() === 'ultra' ? 16 : 32)) return wake();
+    last = now;
+    const dark = mode() === 'dark';
+    const intensity = config.intensity / 100;
+    const spectrumKey = spectrum();
+    const complete = moving() ? Math.max(0, 1-(now-finishAt)/1250) : 0;
+    const lift = streaming ? .16 : focused ? .12 : 0;
+    sky?.draw(now, {
+      dark, still, conv: !home, ambientIntensity: intensity, spectrum: spectrumKey,
+      reach: (home ? .8 : .64) + lift, strength: (home ? .96 : .69) + lift,
+      prism: .42 + lift, surge: finishAt ? complete*.58 : 0, speed: streaming ? 1.45 : .85,
+    });
+    if (glyphs) {
+      if (still && waves.active()) waves.advance(.05, 12);
+      else waves.advance(Math.min(.05,dt/1000),12);
+      const strength = still ? 0 : Math.max(0,1-(now-lastPointer)/720);
+      glyphs.draw(now, {
+        dark, conv:!home, da:1, ink: dark ? [144,154,177] : [97,115,137],
+        wave:dark ? [198,219,242] : [55,112,196], fontFamily:'Consolas, monospace',
+        alphaScale:home ? .88 : .38, nebulaLiftScale:home ? 1 : .44,
+        auraLiftScale:.8, prismStrength:intensity, ambientIntensity:intensity, spectrum:spectrumKey,
+        aura: pointer && strength ? { ...pointer, active:true, strength:strength*intensity, radius:198 } : null,
+        auraPhase:now*.0006,
+      }, still);
+    }
+    if (!still) wake();
+  }
+  function onPointer(ev) {
+    if (!moving() || !pane || !config.enabled) return;
+    const press = ev.type === 'pointerdown';
+    if (!press) rim?.onPointerMove(ev);
+    if (!pane.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
+    if (press && home) mascot.notify('ripple', { x: ev.clientX - composer.getBoundingClientRect().left });
+    if (!glyphs) return;
+    const now = performance.now();
+    if (!press && now - lastPointer < 30) return;
+    const r = pane.getBoundingClientRect();
+    pointer = { x: ev.clientX-r.left,y:ev.clientY-r.top };
+    lastPointer = now;
+    if (press) waves.disturb(Math.floor(pointer.x/7), Math.floor(pointer.y/15));
+    glyphs.invalidate();
+    wake(press ? 2050 : 790);
+  }
+  function scan() {
+    rescanId = 0;
+    if (disposed) return;
+    const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
+    const visible = candidates.filter(el => {
+      if (el.closest('[data-app-shell-active-page="false"],[role="dialog"],[aria-hidden="true"]')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 90 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && el.querySelector('.ProseMirror,[contenteditable="true"],textarea');
+    });
+    const next = visible.find(el => el.contains(doc.activeElement)) || visible.at(-1);
+    const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
+    const same = next && composer === next;
+    if (composer !== next) { releaseRim(); composer = next; }
+    if (pane !== main) { releaseSky(); pane = main; }
+    const targets = new Set([...candidates, ...(pane ? [pane] : [])]);
+    for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
+    for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
+    home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
+    const running = !!composer?.querySelector('button:is([aria-label^="停止"],[aria-label^="中断"],[aria-label^="Stop" i],[aria-label^="Interrupt" i]), [data-stop-response]');
+    const finished = same && streaming && !running;
+    const start = same && !streaming && running;
+    streaming = running;
+    focused = !!composer?.contains(doc.activeElement);
+    mascot.apply(composer, streaming);
+    syncRim();
+    syncSky();
+    if (start) {
+      mascot.notify('send');
+      glyphs?.triggerLiftoffBurst();
+      wake(1420);
+    } else if (finished) {
+      mascot.notify('streamDone');
+      finishAt = performance.now();
+      wake(1320);
+    }
+    if (!moving()) for (const anim of active) anim.cancel();
+  }
+  function scheduleScan() {
+    if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
+  }
+  const observer = new MutationObserver(changes => {
+    if (disposed || !config.enabled) return;
+    let count = 0;
+    for (const change of changes) {
+      if (change.type === 'attributes') {
+        if (change.attributeName !== 'aria-label' || composer?.contains(change.target)) scheduleScan();
+        continue;
+      }
+      if (composer && !composer.isConnected) scheduleScan();
+      for (const el of change.addedNodes) {
+        if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
+        if (el.matches(watchFor) || el.querySelector(watchFor) || (composer?.contains(el) && el.matches('button'))) scheduleScan();
+        if (moving() && streaming && count < 4 && el.matches(liveBlock) && pane?.contains(el) && !el.closest('[data-app-shell-active-page="false"]')) {
+          animate(el,[{opacity:.35,translate:'0 3px'},{opacity:1,translate:'0 0'}],
+            { duration:motion()==='ultra'?300:190, delay:count++ * 22, easing:'cubic-bezier(.22,1,.36,1)' });
+          wake(480);
+        }
+      }
+    }
+  });
+  observer.observe(host, { childList:true, subtree:true, attributes:true, attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement'] });
+  listen(doc,'pointermove',onPointer,{passive:true});
+  listen(doc,'pointerdown', ev => {
+    onPointer(ev);
+    const button = ev.target.closest('button');
+    if (motion() === 'ultra' && button && composer?.contains(button)) {
+      animate(button,[{scale:1},{scale:.93},{scale:1}],{duration:280, easing:'ease-out'});
+    }
+  }, {passive:true});
+  for (const event of ['focusin','focusout']) listen(doc,event,ev => {
+    if (ev.target.closest?.(composerSel)) scheduleScan();
+  });
+  listen(doc,'input',ev => { if (composer?.contains(ev.target)) wake(770); });
+  listen(win,'resize',scheduleScan);
+  listen(win,'focus',scheduleScan);
+  listen(doc,'visibilitychange', () => {
+    if (doc.hidden) { cancelAnimationFrame(frameId); frameId = wakeUntil = 0; }
+    else scheduleScan();
+  });
+  return {
+    apply() { cancelAnimationFrame(rescanId); scan(); },
+    destroy() {
+      cancelAnimationFrame(rescanId);
+      resize.disconnect(); observer.disconnect();
+      for (const anim of active) anim.cancel();
+      releaseRim(); releaseSky();
+    },
+  };
+}
