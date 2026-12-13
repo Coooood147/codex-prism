@@ -6,7 +6,7 @@ function mountConversation() {
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0, skyKey = '';
-  let holdUntil = 0, idleTimer = 0, scrollFooter, scrolled = false, pickerOpen = false;
+  let holdUntil = 0, idleTimer = 0, scrolled = false, pickerOpen = false;
   let pendingScan = false, rimDirty = true, needsPaint = false;
   const paused = () => pickerOpen || !!idleTimer;
   const host = doc.getElementById('root');
@@ -116,16 +116,19 @@ function mountConversation() {
     idleTimer=setTimeout(resume,ms);
   }
   function endScroll(){
-    scrollFooter?.removeAttribute('data-cp-scrolling');
     composer?.removeAttribute('data-cp-scrolling');
-    scrollFooter=null; scrolled=false;
+    scrolled=false;
   }
   function resume() {
     clearTimeout(idleTimer); idleTimer=0;
     if(disposed) return;
     const remaining=holdUntil-performance.now();
     if(remaining>1){idleTimer=setTimeout(resume,remaining);return;}
-    if(scrolled) endScroll();
+    if(scrolled) {
+      endScroll();
+      // A scroll changes pointer hit boxes. Only real DOM or size changes need a shell scan.
+      rim?.invalidateGeometry();
+    }
     if(pickerOpen) return;
     if(pendingScan || rimDirty) scheduleScan();
     if(needsPaint) wake();
@@ -136,10 +139,7 @@ function mountConversation() {
         (node!==doc && !pane.contains(node) && !node.contains?.(pane))) return;
     if(!scrolled) {
       scrolled=true;
-      scrollFooter=composer.closest('[data-thread-scroll-footer]')?.parentElement;
-      scrollFooter?.setAttribute('data-cp-scrolling','');
       composer.setAttribute('data-cp-scrolling','');
-      if(rim) rimDirty=true;
     }
     hold(145);
   }

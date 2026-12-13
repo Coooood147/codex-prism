@@ -592,26 +592,79 @@ test('lightweight optics and Codex transitions can be toggled independently with
   assert.equal((await state()).light,undefined);
 });
 
-test('scrolling the transcript drops both backdrop filters and restores them after settling',async t=>{
-  const page=await fixture(t,{ambientGlow:true,liquidGlass:true});
+async function scrollFixture(t, settings={}) {
+  const page=await fixture(t,{ambientGlow:true,liquidGlass:true,...settings});
+  await page.evaluate(()=>{
+    const scroller=document.querySelector('[data-app-action-timeline-scroll]');
+    scroller.style.cssText='height:100%;overflow:auto;scrollbar-width:none';
+    scroller.insertAdjacentHTML('afterbegin','<div style="height:4400px"></div>');
+  });
+  await page.waitForSelector('[data-cp-glass="lens"]',{timeout:2500});
+  return page;
+}
+
+test('scrolling the transcript pauses refraction without changing the footer, glass tint or blur',async t=>{
+  const page=await scrollFixture(t);
   const state=()=>page.evaluate(()=>{
-    const box=document.querySelector('[data-composer-surface-variant]'),footer=document.querySelector('.host-footer');
-    return {lens:getComputedStyle(box).backdropFilter,footer:getComputedStyle(footer,'::before').backdropFilter};
+    const box=getComputedStyle(document.querySelector('[data-composer-surface-variant]'));
+    const footer=getComputedStyle(document.querySelector('.host-footer'),'::before');
+    return {lens:box.backdropFilter,tint:box.backgroundColor,paint:box.backgroundImage,
+      footer:footer.backdropFilter,overlay:footer.backgroundImage,base:footer.backgroundColor};
   });
   const before=await state();
   assert.match(before.lens,/codex-prism-lens/);
   assert.match(before.footer,/blur/);
-  await page.evaluate(()=>{
-    const scroller=document.querySelector('[data-app-action-timeline-scroll]');
-    scroller.style.cssText='height:400px;overflow:auto';
-    scroller.insertAdjacentHTML('afterbegin','<div style="height:2200px"></div>');
-    scroller.scrollTop=480;
-  });
+  const scroller=page.locator('[data-app-action-timeline-scroll]');
+  await scroller.evaluate(el=>el.scrollTop=480);
   await page.waitForSelector('[data-cp-scrolling]',{state:'attached',timeout:1700});
-  assert.deepEqual(await state(),{lens:'none',footer:'none'});
+  assert.deepEqual(await state(),{...before,lens:before.lens.split(' url(')[0]});
   await page.waitForSelector('[data-cp-scrolling]',{state:'detached',timeout:1700});
   assert.deepEqual(await state(),before);
-  assert.equal(await page.locator('[data-app-action-timeline-scroll]').evaluate(el=>el.scrollTop),480);
+  assert.equal(await scroller.evaluate(el=>el.scrollTop),480);
+});
+
+test('warm glow and particles stay equally bright during a scroll without a shell rescan',async t=>{
+  const page=await scrollFixture(t,{darkPalette:'warm',accent:'amber',intensity:81,glassStrength:58,reduceCodexMotion:true});
+  const clip={x:268,y:1032-278,width:1920-268,height:278};
+  async function brightness() {
+    const png=await page.screenshot({clip});
+    return page.evaluate(async encoded=>{
+      const img=new Image();
+      img.src='data:image/png;base64,'+encoded;
+      await img.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=img.width;canvas.height=img.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(img,0,0);
+      // Left and right glow, inside the glass, and the particle field above it.
+      return [[150,190],[img.width-300,190],[img.width/2-240,202],[150,74]].map(([x,y])=>{
+        const px=ctx.getImageData(x,y,128,40).data;
+        let sum=0;
+        for(let i=0;i<px.length;i+=4) sum+=.213*px[i]+.715*px[i+1]+.072*px[i+2];
+        return sum/(px.length/4);
+      });
+    },png.toString('base64'));
+  }
+  await page.waitForTimeout(650);
+  const before=await brightness();
+  assert.ok(before[0]>25 && before[1]>25,'expected a visible glow');
+  await page.evaluate(()=>{
+    const root=document.getElementById('root'),query=root.querySelectorAll;
+    window.scans=0;
+    root.querySelectorAll=function(s){if(s==='[data-composer-surface-variant]') window.scans++;return query.call(this,s)};
+    const scroller=document.querySelector('[data-app-action-timeline-scroll]');
+    function move(){scroller.scrollTop+=5;window.scrollFrame=requestAnimationFrame(move)}
+    move();
+  });
+  await page.waitForSelector('[data-cp-scrolling]',{state:'attached',timeout:1700});
+  const during=await brightness();
+  await page.evaluate(()=>cancelAnimationFrame(window.scrollFrame));
+  await page.waitForSelector('[data-cp-scrolling]',{state:'detached',timeout:1700});
+  const after=await brightness();
+  for(const sample of [during,after]) {
+    assert.ok(sample.every((v,i)=>Math.abs(v-before[i])<3),JSON.stringify({before,during,after}));
+  }
+  assert.equal(await page.evaluate(()=>window.scans),0);
 });
 
 test('intermediate composer heights do not encode new lens maps and returning to a cached size reuses it',async t=>{

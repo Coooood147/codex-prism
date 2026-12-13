@@ -65,7 +65,7 @@ Open **Alt + Shift + P → Motion → Performance** for two independent switches
 - **Lightweight Prism** keeps the theme, wallpaper, caret and pets. It uses a static glow and skips live glass refraction, moving rims and ripples.
 - **Reduce Codex motion** simplifies sidebar, thread, composer and menu transitions while keeping progress indicators and keyboard controls. The changes apply to the interface in Prism-managed windows. They leave Codex preferences, model selection and inference speed unchanged.
 
-The standard mode avoids restarting the horizon or rescanning the shell when typing or swapping the send button. Transcript scrolling temporarily suspends composer and footer filters. The model list opens at its final height and fades in together. Context usage wraps to fit narrow windows and larger fonts.
+The standard mode avoids restarting the horizon or rescanning the shell when typing or swapping the send button. While the transcript scrolls, Prism holds the glow and particles in place and pauses glass refraction. Tint, opacity and base blur stay the same. Refraction resumes when scrolling stops. The model list opens at its final height and fades in together. Context usage wraps to fit narrow windows and larger fonts.
 
 ## Quick Start (Windows, Node.js >= 22)
 

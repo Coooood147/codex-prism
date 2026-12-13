@@ -320,7 +320,8 @@ html[data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-g
   box-shadow:inset 0 0 0 1px var(--cp-line),inset 0 1px 1px rgb(255 255 255 / .14),
     inset 0 -1px 2px var(--cp-shade),0 10px 32px -8px var(--cp-shade),0 2px 5px #0000000d!important;
   & [data-composer-body] { background-color:transparent!important; }
-  &[data-cp-glass="lens"] { backdrop-filter:var(--cp-lens-blur) url("#codex-prism-lens")!important; }
+  /* Pause displacement alone. Switching the tint or blur here flashes the glow. */
+  &[data-cp-glass="lens"]:not([data-cp-scrolling]) { backdrop-filter:var(--cp-lens-blur) url("#codex-prism-lens")!important; }
 }
 html[data-codex-prism-wallpaper="1"][data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass] {
   --cp-pane-density:calc(var(--codex-prism-panel-alpha) * 100%);
@@ -345,16 +346,6 @@ html[data-codex-prism-glass="1"]:not([data-codex-prism-wallpaper="1"]) {
   --cp-bubble:color-mix(in srgb,color-mix(in oklab,var(--cp-tint) 18%,var(--cp-card)) 76%,transparent);
 }
 @media(prefers-reduced-motion:reduce) { .cp-glass-light::before { transition:none; } }
-
-/* Avoid recompositing two stacked filters over the moving transcript. */
-html[data-codex-prism-enabled="1"] #root [data-app-action-timeline-scroll] > [data-cp-scrolling]:has(> [data-thread-scroll-footer])::before {
-  backdrop-filter:none!important;
-  background:linear-gradient(transparent,color-mix(in srgb,var(--cp-bg) 70%,transparent))!important;
-}
-html[data-codex-prism-enabled="1"][data-codex-prism-glass="1"] #root [data-composer-surface-variant][data-cp-glass][data-cp-scrolling] {
-  backdrop-filter:none!important;
-  background-color:color-mix(in srgb,var(--cp-card) 96%,transparent)!important;
-}
 
 /* Keep optical effects off continuously scrolling surfaces when requested.
    No changes to scrolling, keyboard handling, the editor or progress icons. */
