@@ -29,7 +29,9 @@ Use **Alt + Shift + P** or the title bar prism. Drag the left edge to resize the
 | Gallery | Six locally drawn landscapes, favorites, recent selections and up to 16 local imports. Images support PNG, JPEG, WebP, GIF and AVIF up to 25 MB. MP4 and WebM videos up to 50 MB pause on blur by default. |
 | Motion | Off, Minimal, Smooth and Ultra, plus local UI and code fonts and ligatures. Smooth caret is scoped to focused rich text composers. Smooth and Ultra follow IME composition and snap across lines. The OS manages candidate windows and selection. Textareas and reduced motion keep the native caret. |
 | Pets | The cat and Clawd pair is the default. Choose one, two or all four companions, including the dragon and whale. Try drag, hold, stacking, miniature crabs, 11 time-based ornaments, the discovery log and optional winter effects. |
-| System | Enable Prism, choose language, restore hidden tabs or reset appearance without losing the gallery and favorites. |
+| System | Enable Prism, choose language, restore hidden tabs, support the project or reset appearance without losing the gallery and favorites. |
+
+Under **System → Support Codex Prism**, [GitHub Star](https://github.com/XiGuaOhh/codex-prism) opens the repository so you can star it yourself. Choose **Sponsor** to show the bundled WeChat or Alipay code and scan it with your phone. The codes stay hidden by default. Prism does not handle payments or record donations.
 
 Imported copies and thumbnails stay under `%USERPROFILE%\.codex-prism\wallpapers`. Removing an import deletes its managed copy and retains source files and migrated backups. Discovery progress uses Prism-specific local storage keys. Wallpaper starts off. Use the compatibility probe below to check anchors after a host update.
 

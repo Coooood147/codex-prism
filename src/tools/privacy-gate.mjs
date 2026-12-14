@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
+import { readSupportCode, supportImages } from '../runtime/support-codes.mjs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -47,10 +48,17 @@ export function runPrivacyAndLicenseGate({ rootDir = REPO_ROOT } = {}) {
     }
   }
 
+  // Require an exact path and digest for each public code. Reject other media as before.
+  const approved = new Set();
+  for (const asset of supportImages) {
+    if (readSupportCode(asset, rootDir)) approved.add(asset.file);
+    else errors.push('Missing or modified support image: ' + asset.file);
+  }
   const allFiles = walkFiles(rootDir);
   for (const full of allFiles) {
     const rel = path.relative(rootDir, full).replace(/\\/g, '/');
     const ext = path.extname(full).toLowerCase();
+    if (approved.has(rel)) continue;
     if (BINARY_MEDIA_EXTS.has(ext)) {
       errors.push(`Unexpected binary/media artifact inside repository: ${rel}`);
       continue;

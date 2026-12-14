@@ -8,6 +8,8 @@ const paths = {
   system:'m9 4 1-2h4l1 2 2 1 2.4-.1 2 3.6L20 11v2l1.4 2.5-2 3.6L17 19l-2 1-1 2h-4l-1-2-2-1-2.4.1-2-3.6L4 13v-2L2.6 8.5l2-3.6L7 5l2-1Zm-.5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0Z',
   close:'M6 6l12 12m0-12L6 18', pin:'M8 3h8l-1 7 3 3v2H6v-2l3-3-1-7Zm4 12v6', check:'m5 12 4.2 4.2L19 6.5',
   add:'M12 4v16M4 12h16', heart:'M20 5c-2.5-2.5-6.2-1.6-8 1-1.8-2.6-5.5-3.5-8-1-5.4 5.4 1 10 8 16 7-6 13.4-10.6 8-16Z',
+  star:'m12 2.5 3 6.1 6.8 1-4.9 4.7 1.2 6.7-6.1-3.2L5.9 21l1.2-6.7-4.9-4.7 6.8-1Z',
+  copy:'M9 9h12v12H9zM15 6V3H3v12h3',
   upload:'M5 15v4q0 1 1 1h12q1 0 1-1v-4M12 16V4m-5 5 5-5 5 5',
   undo:'M4 10h10a6 6 0 0 1 0 12M9 5 4 10l5 5', play:'M7 4v16l13-8Z', arrow:'m9 6 6 6-6 6',
   moon:'M20 14A8 8 0 0 1 10 4a8.5 8.5 0 1 0 10 10Z',
@@ -323,6 +325,62 @@ function mascotView(ui) {
     card(bondPanel()),
   ];
 }
+function supportCard(ui) {
+  const repo = 'https://github.com/XiGuaOhh/codex-prism';
+  const star = el('a','chip project-star',icon('star',15),'GitHub Star');
+  Object.assign(star, { href:repo, target:'_blank', rel:'noopener noreferrer', title:repo });
+  star.dataset.focus='project-star';
+  const copy = action('copy',text('复制仓库链接','Copy repository link'),async()=>{
+    try {
+      await navigator.clipboard.writeText(repo);
+      ui.toast(text('已复制仓库链接','Repository link copied'));
+    } catch {
+      address.hidden=false;
+    }
+  });
+  const address = el('code','source',repo);
+  address.hidden=true;
+  const actions = el('div','project-actions',star);
+  const group = card(heading(text('支持项目','Support Codex Prism'),copy),actions,address);
+  const codes = catalogs.support || {};
+  const methods = [['wechat',text('微信赞赏','WeChat')],['alipay',text('支付宝','Alipay')]]
+    .filter(([id])=>codes[id]);
+  if (!methods.length) return group;
+
+  const qr = el('img');
+  qr.draggable=false;
+  const hint = note('');
+  hint.setAttribute('role','status');
+  const panel = el('div','support-panel');
+  panel.id='prism-support';
+  panel.hidden=true;
+  const picker = segments(text('赞助方式','Payment method'),methods,methods[0][0],selectMethod,'wide');
+  function selectMethod(id) {
+    methods.forEach(([key],i)=>pressed(picker.children[i],id===key));
+    const wechat = id==='wechat';
+    qr.alt=wechat ? text('微信赞赏码','WeChat reward code') : text('支付宝收款码','Alipay payment code');
+    hint.textContent=wechat ? text('用微信扫一扫，蟹蟹喵！','Scan with WeChat. Thank you!') :
+      text('用支付宝扫一扫，蟹蟹喵！','Scan with Alipay. Thank you!');
+    qr.dataset.method=id;
+    qr.src=codes[id];
+  }
+  panel.append(picker,el('div','support-paper',el('div','support-code',qr)),hint);
+  const label=text('赞助','Sponsor');
+  const sponsor=button('chip project-sponsor',label,()=>{
+    panel.hidden=!panel.hidden;
+    setAttr(sponsor,'aria-expanded',!panel.hidden);
+    if (panel.hidden) qr.removeAttribute('src');
+    else {
+      selectMethod(methods[0][0]);
+      group.scrollIntoView({block:'nearest',container:'nearest'});
+    }
+  },icon('heart',15),label);
+  setAttr(sponsor,'aria-controls',panel.id);
+  setAttr(sponsor,'aria-expanded',false);
+  actions.append(sponsor);
+  group.append(panel);
+  return group;
+}
 function systemView(ui) {
   const title=text('启用 Codex Prism','Enable Codex Prism');
   const lang=text('界面语言','Language');
@@ -330,6 +388,7 @@ function systemView(ui) {
     card(line(title,toggle(title,config.enabled,v=>patchConfig({enabled:v}))),
       line(lang,segments(lang,[['auto',text('自动','Auto')],['zh-CN','中文'],['en','EN']],config.language,v=>patchConfig({language:v}))),
       line(text('面板宽度','Dock width'),button('chip',config.dockWidth+' px',()=>patchConfig({dockWidth:424}),config.dockWidth+' px',icon('reload',13)))),
+    supportCard(ui),
     card(heading(text('显示页签','Visible tabs')),...tabInfo().slice(0,-1).map(([id,label])=>line(label,toggle(label,!config.hiddenTabs.includes(id),v=>ui.hide(id,!v)))),
       note(text('右键点击右侧页签也可以隐藏。','Right-click a tab to hide it.'))),
     card(heading(text('快捷键','Keyboard'),icon('keyboard')),

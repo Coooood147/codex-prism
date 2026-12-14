@@ -3,6 +3,7 @@
  * any replacement factories or listeners are created. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { readSupportCode, supportImages } from './support-codes.mjs';
 import { createDefaultConfig, normalizeConfig, SCENES, HABITATS, MAX_LIBRARY } from '../config/schema.mjs';
 
 const scripts = [
@@ -30,7 +31,8 @@ function readPart(name) {
 export function compileRuntimeBundle(initialConfig = createDefaultConfig()) {
   [...scripts, ...styles, ...dock].forEach(readPart);
   if (!lastTemplate) {
-    const data = JSON.stringify({ scenes: SCENES, habitats: HABITATS, maxLibrary: MAX_LIBRARY });
+    const support = Object.fromEntries(supportImages.map(asset => [asset.key, readSupportCode(asset)]));
+    const data = JSON.stringify({ scenes: SCENES, habitats: HABITATS, maxLibrary: MAX_LIBRARY, support });
     const body = `(() => {
       'use strict';
       const win = window, doc = document;
