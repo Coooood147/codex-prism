@@ -1,5 +1,12 @@
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * The stage is a sibling of the clipped editor, never part of its editable DOM. */
+const petKinds = Object.freeze(['cat','clawd','dragon','whale']);
+function petLineup(pet) {
+  if (pet.customTeam && pet.lineup.length) return pet.lineup;
+  if (pet.group==='solo') return [pet.species];
+  if (pet.group==='pair') return [pet.species,pet.species==='clawd'?'cat':'clawd'];
+  return [pet.species,...petKinds.filter(k=>k!==pet.species)];
+}
 function mountMascotCompanion() {
   let stage, anchor, rig, sleepOnIdle, habitat, lastType = 0;
   let previewTimer, preview, live='idle', station='';
@@ -81,11 +88,16 @@ function mountMascotCompanion() {
     station=config.petWorkbench && moving() && task==='working' ? (activity||'working') : '';
     setAttr(stage,'data-workbench',station||null);
     stage.dataset.size = pet.size;
-    const roster = { [species[pet.species]]: 1, minis: pet.minis };
-    if (pet.group === 'pair') roster[pet.species === 'clawd' ? 'k' : 'c'] = 1;
-    if (pet.group === 'quad') Object.assign(roster, { k:1, c:1, d:1, w:1 });
+    const lineup=petLineup(pet);
+    const roster = { minis:pet.minis };
+    for(const kind of lineup)roster[species[kind]]=1;
+    const snow=pet.snow && moving();
+    if(!snow && stage.hasAttribute('data-snow'))stage.querySelectorAll('.cp-flake').forEach(dot=>dot.remove());
+    setAttr(stage,'data-snow',snow?'1':null);
     const state = {
-      mascot: mascotRig.encodeMascotSpec(roster), camp: camps[pet.species],
+      mascot: mascotRig.encodeMascotSpec(roster), camp: camps[lineup[0]],
+      lineup:pet.customTeam ? lineup : [],
+      winterPets:pet.winterPets,
       reducedMotion: !moving(), winter: pet.winter, rightReserveWidth: 55, popoverRightWidth:avoidDock(),
       leftReserveWidth: 8, sleepOnIdle, streaming: preview ? preview==='working' : !!station || live==='working', streamTier:3, workbench:preview?'':station,
     };
@@ -110,13 +122,14 @@ function mountMascotCompanion() {
     if (now - lastType < (config.inputPriority ? 108 : 54) && !punctuation) return;
     lastType = now;
     rig.onUserType(punctuation ? mark : '');
-    if (config.mascot.winter && stage.childElementCount < 26) {
+    if (stage.hasAttribute('data-snow') && stage.childElementCount < 26) {
       const rect = doc.getSelection()?.rangeCount && doc.getSelection().getRangeAt(0).getBoundingClientRect();
       const x = rect?.left ? rect.left - anchor.getBoundingClientRect().left : 30;
+      const right=stage.clientWidth-10;
       for (let i = 0; i < 3; i++) {
         const dot = doc.createElement('i');
         dot.className = 'cp-flake';
-        dot.style.left = Math.max(10, Math.min(stage.clientWidth-10, x + Math.random()*34-17)) + 'px';
+        dot.style.left = Math.max(10, Math.min(right, x + Math.random()*34-17)) + 'px';
         dot.style.setProperty('--drift', Math.round(Math.random()*32-16) + 'px');
         dot.setAttribute('aria-hidden','true');
         stage.append(dot);

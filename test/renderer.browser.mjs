@@ -4,6 +4,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
 import { SPECTRUM } from '../src/config/spectrum.mjs';
 import { transferWallpaper } from '../src/daemon/wallpaper-media.mjs';
@@ -1593,4 +1596,406 @@ test('a new daemon instance rebinds a surviving Dock once even for an identical 
     return [!before.isConnected,secondDock.isConnected,window.__codexPrismInstance===instance,window.__codexPrismVersion===version];
   },{...built,instance:fresh.UI_INSTANCE});
   assert.deepEqual(result,[true,true,true,true]);
+});
+
+test('Dot wallpaper crosses nested panes without erasing bubbles or leaking onto other screens',async t=>{
+  const cfg={language:'zh-CN',themeMode:'dark',wallpaper:{enabled:true,scene:'aurora'},mascot:{enabled:false}};
+  const page=await fixture(t,cfg);
+  page.setDefaultTimeout(4000);
+  await page.addStyleTag({content:`
+    .messaging-root,.thread-pane,.message-list,.conversation-footer{background:#fff}
+    .messaging-root .messaging-root,.messaging-root .thread-pane{background:#0e0e11}
+    .message-bubble{background:#723456;color:white}
+    .combined-test{background:linear-gradient(transparent,black)}
+  `});
+  await page.locator('[data-app-shell-main-surface]').evaluate(main=>main.insertAdjacentHTML('beforeend',`
+    <div class="thread-pane" id="other"></div>
+    <div class="messaging-root messaging-embedded"><div class="workspace"><main class="thread-pane">
+      <div class="messaging-root messaging-embedded"><div class="thread-pane">
+        <div class="message-list"><div class="message-bubble"></div></div>
+        <div class="conversation-footer"><div class="composer-wrap" data-role="composer">
+          <div data-codex-composer-root><div class="transcriptBackdrop-test">
+            <div class="pointer-events-none background-test combined-test"></div>
+          </div></div>
+        </div></div>
+      </div></div>
+    </main></div></div>`));
+  const colors=()=>page.locator('.messaging-root,.messaging-root :is(.workspace,.thread-pane,.message-list,.conversation-footer)')
+    .evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).backgroundColor));
+  const paint=sel=>page.locator(sel).evaluate(n=>getComputedStyle(n).backgroundColor);
+  const backdrop=()=>page.locator('.combined-test').evaluate(n=>getComputedStyle(n).backgroundImage);
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  assert.deepEqual(await colors(),Array(7).fill(transparent));
+  assert.equal(await backdrop(),'none');
+  assert.equal(await paint('.message-bubble'),'rgb(114, 52, 86)');
+  assert.equal(await paint('#other'),'rgb(255, 255, 255)');
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  await page.getByRole('switch',{name:'Dot 背景适配',exact:true}).click();
+  assert.equal((await colors())[0],'rgb(255, 255, 255)');
+  assert.equal((await colors())[3],'rgb(14, 14, 17)');
+  assert.match(await backdrop(),/linear-gradient/);
+  assert.equal(await page.locator('html').getAttribute('data-codex-prism-title-style'),'veil');
+  await hostPatch(page,{...cfg,themeMode:'light',immersiveTitle:false});
+  assert.deepEqual(await colors(),Array(7).fill(transparent));
+  await hostPatch(page,{...cfg,wallpaper:{enabled:false}});
+  assert.notEqual((await colors())[0],transparent);
+  assert.equal((await colors())[3],transparent);
+});
+
+test('Immersive title bar keeps the host menu and drag region live in each style',async t=>{
+  const cfg={language:'zh-CN',themeMode:'dark',wallpaper:{enabled:true,scene:'aurora'},mascot:{enabled:false}};
+  const page=await fixture(t,cfg);
+  page.setDefaultTimeout(4000);
+  await page.addStyleTag({content:`
+    .h-toolbar-sm{position:absolute;inset:0 0 auto;height:36px;z-index:99;background:var(--codex-titlebar-tint,#050505);-webkit-app-region:drag}
+    .h-toolbar-sm button{-webkit-app-region:no-drag}
+  `});
+  await page.locator('[data-app-shell-frame]').evaluate(frame=>{
+    frame.dataset.appShellApplicationMenuBar='true';
+    frame.insertAdjacentHTML('afterbegin','<div class="h-toolbar-sm"><div role="menubar"><button>文件</button></div></div>');
+    frame.querySelector('button').onclick=e=>e.target.dataset.used='1';
+  });
+  const bar=page.locator('.h-toolbar-sm');
+  const view=()=>bar.evaluate(node=>{
+    const s=getComputedStyle(node);
+    return [s.backgroundColor,s.backdropFilter,s.webkitAppRegion,getComputedStyle(node.firstChild).opacity,
+      getComputedStyle(node.parentElement).backgroundImage];
+  });
+  await page.mouse.move(200,250);
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  const veil=await view();
+  assert.deepEqual(veil.slice(0,4),[transparent,'none','drag','0.84']);
+  await bar.locator('button').click();
+  assert.equal(await bar.locator('button').getAttribute('data-used'),'1');
+  await page.mouse.move(200,250);
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('[role=menubar]')).opacity==='1');
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  const modes=page.getByRole('group',{name:'标题栏样式'});
+  await modes.getByRole('button',{name:'通透'}).click();
+  const clear=await view();
+  assert.notEqual(clear[4],veil[4]);
+  assert.deepEqual(clear.slice(0,4),[transparent,'none','drag','1']);
+  await modes.getByRole('button',{name:'磨砂'}).click();
+  const mist=await view();
+  assert.notEqual(mist[0],transparent);
+  assert.match(mist[1],/blur\(12px\)/);
+  await page.getByRole('switch',{name:'沉浸式标题栏'}).click();
+  assert.equal(await modes.count(),0);
+  assert.notEqual((await view())[0],transparent);
+  assert.equal(await page.locator('html').getAttribute('data-codex-prism-dot-background'),'1');
+  await hostPatch(page,{...cfg,titleStyle:'mist',performanceMode:true});
+  assert.equal((await view())[1],'none');
+});
+
+test('Free team supports 1–4 members, keyboard and drag reorder, per-pet outfits and the old solo preset',async t=>{
+  const cfg={language:'zh-CN',dockWidth:380,motionLevel:'off',mascot:{enabled:true,group:'solo',species:'dragon'}};
+  const page=await fixture(t,cfg);
+  page.setDefaultTimeout(4500);
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=mascot]').click();
+  const toggle=name=>page.getByRole('switch',{name,exact:true});
+  const actor=kind=>page.locator('[data-mascot-id="'+kind+'"]');
+  const add=kind=>page.locator('.pet-gallery button[data-species="'+kind+'"]').click();
+  const chip=kind=>page.locator('.team-slot[data-species="'+kind+'"]');
+  const order=()=>page.locator('[data-mascot-id]').evaluateAll(els=>els
+    .sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left).map(a=>a.dataset.mascotId));
+  const pose=kind=>actor(kind).locator('canvas').evaluate(c=>c.toDataURL());
+  assert.deepEqual(await order(),['dragon']);
+  await toggle('自由编队').click();
+  await add('dragon');
+  assert.deepEqual(await order(),['dragon']);
+  await add('whale');
+  await add('cat');
+  assert.deepEqual(await order(),['dragon','whale','cat']);
+  assert.equal(await actor('clawd').count(),0);
+  await chip('cat').press('ArrowLeft');
+  assert.deepEqual(await order(),['dragon','cat','whale']);
+  await chip('whale').click();
+  assert.deepEqual(await order(),['whale','dragon','cat']);
+  await add('clawd');
+  await chip('clawd').dragTo(chip('dragon'));
+  assert.deepEqual(await order(),['whale','clawd','dragon','cat']);
+  assert.equal(await page.locator('.team-slots').evaluate(row=>row.scrollWidth<=row.clientWidth),true);
+  const plain=await Promise.all(['cat','whale','clawd','dragon'].map(pose));
+  await toggle('全员冬装').click();
+  const warm=await Promise.all(['cat','whale','clawd','dragon'].map(pose));
+  assert.ok(plain.every((p,i)=>p!==warm[i]),'each actor must repaint in its own costume');
+  assert.equal(await toggle('打字落雪').getAttribute('aria-checked'),'false');
+  await page.getByRole('button',{name:'紫猫冬装',exact:true}).click();
+  assert.equal(await pose('cat'),plain[0]);
+  assert.equal(await pose('dragon'),warm[3]);
+  await toggle('自由编队').click();
+  assert.deepEqual(await order(),['dragon']);
+  assert.equal(await pose('dragon'),warm[3]);
+  await toggle('自由编队').click();
+  assert.deepEqual(await order(),['whale','clawd','dragon','cat']);
+  await toggle('全员冬装').click();
+  assert.equal(await pose('dragon'),plain[3]);
+});
+
+test('Typing snow can run without costumes, stops on disable and respects reduced motion',async t=>{
+  const cfg={motionLevel:'smooth',mascot:{enabled:true,group:'solo',species:'dragon',snow:true,winter:false}};
+  const page=await fixture(t,cfg);
+  page.setDefaultTimeout(4000);
+  const stage=page.locator('#codex-prism-mascot-host');
+  await stage.waitFor({state:'attached'});
+  const type=()=>page.locator('.ProseMirror').evaluate(editor=>{
+    editor.dispatchEvent(new InputEvent('input',{bubbles:true,data:'!'}));
+    return document.querySelectorAll('.cp-flake').length;
+  });
+  assert.equal(await type(),3);
+  await hostPatch(page,{...cfg,mascot:{...cfg.mascot,winter:true,snow:false}});
+  assert.equal(await type(),0);
+  await hostPatch(page,{...cfg,motionLevel:'off'});
+  assert.equal(await type(),0);
+});
+
+test('Dot wallpaper reaches the anchored header and the 16px space under the editor',async t=>{
+  const cfg={themeMode:'dark',wallpaper:{enabled:true,scene:'aurora'},mascot:{enabled:false}};
+  const page=await fixture(t,cfg);
+  page.setDefaultTimeout(4500);
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  // Deliberately show one flat color behind Dot so a one-pixel seam is visible.
+  // The pinned header belongs to the main pane, outside both messaging roots.
+  await page.addStyleTag({content:`
+    #dot-pane{position:relative;height:480px;background:#3286a8;isolation:isolate}
+    #dot-pane .conversation-footer{position:absolute;inset:auto 0 0}
+    #dot-pane .thread-pane{position:static}
+    .composer-wrap{border-bottom:16px solid #0e0e11}
+    .bg-surface{background:#0e0e11}
+    .text-surface{position:absolute;inset:0 0 auto;height:144px;color:#0e0e11;
+      background-image:var(--app-shell-content-fade,linear-gradient(currentColor,transparent))}
+  `});
+  await page.locator('[data-app-shell-main-surface]').evaluate(main=>main.insertAdjacentHTML('beforeend',`
+    <div data-app-shell-main-pane id="dot-pane">
+      <div class="messaging-root messaging-embedded"><main class="thread-pane">
+        <div class="messaging-root messaging-embedded"></div>
+        <div class="conversation-footer"><div class="composer-wrap"><div style="height:44px"></div></div></div>
+      </main></div>
+      <div style="display:contents">
+        <div class="header-test pointer-events-none text-surface bg-[image:var(--app-shell-content-fade)]"
+          style="position-anchor:--orbit-messaging-header-test"></div>
+        <div class="header-test pointer-events-none" style="position-anchor:--orbit-messaging-header-test">
+          <div class="group/orbit-profile"><span class="pointer-events-none absolute bg-surface"></span></div>
+        </div>
+      </div>
+    </div>
+    <div id="outside" hidden>
+      <div class="header-test pointer-events-none text-surface bg-[image:var(--app-shell-content-fade)]" style="position-anchor:--other"></div>
+      <div class="conversation-footer"><div class="composer-wrap"></div></div>
+    </div>`));
+  const styles=()=>page.evaluate(()=>{
+    const css=s=>getComputedStyle(document.querySelector(s));
+    const footer=css('#dot-pane .composer-wrap');
+    return [css('#dot-pane .text-surface').backgroundImage,footer.borderBottomColor,
+      footer.borderBottomWidth,css('#dot-pane .bg-surface').backgroundColor,
+      css('#outside .text-surface').backgroundImage,css('#outside .composer-wrap').borderBottomColor];
+  });
+  const strip=async()=>{
+    const rect=await page.locator('#dot-pane').boundingBox();
+    const png=await page.screenshot({clip:{x:rect.x+50,y:rect.y,width:2,height:rect.height}});
+    return page.evaluate(async encoded=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+encoded;
+      await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.height=image.height;
+      const ctx=canvas.getContext('2d');
+      ctx.drawImage(image,0,0);
+      const color=y=>Array.from(ctx.getImageData(0,y,1,1).data).slice(0,3);
+      return [0,72,240,464,479].map(color);
+    },png.toString('base64'));
+  };
+  assert.deepEqual(await strip(),Array(5).fill([50,134,168]));
+  const [top,bottom,height,pill,otherTop,otherBottom]=await styles();
+  assert.deepEqual([top,bottom,height],['none',transparent,'16px']);
+  assert.notEqual(pill,'rgb(14, 14, 17)');
+  assert.match(otherTop,/linear-gradient/);
+  assert.equal(otherBottom,'rgb(14, 14, 17)');
+  await hostPatch(page,{...cfg,themeMode:'light',immersiveTitle:false,performanceMode:true});
+  assert.deepEqual((await styles()).slice(0,3),['none',transparent,'16px']);
+  for(const reset of [{dotBackground:false},{wallpaper:{enabled:false}},{enabled:false}]){
+    await hostPatch(page,{...cfg,...reset});
+    assert.deepEqual((await styles()).slice(0,4),[otherTop,otherBottom,'16px',otherBottom]);
+  }
+});
+
+test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollback and full installation',async t=>{
+  const {UI_PARTS}=await import('../src/runtime/bundle-compiler.mjs');
+  const files=Object.fromEntries(UI_PARTS.map(name=>[name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
+  const cfg=normalizeConfig({language:'zh-CN',themeMode:'dark',motionLevel:'off',
+    mascot:{species:'dragon',group:'solo',enabled:true,winter:true}});
+  const legacy=structuredClone(cfg);
+  for(const k of ['dotBackground','immersiveTitle','titleStyle'])delete legacy[k];
+  for(const k of ['customTeam','lineup','winterPets','snow'])delete legacy.mascot[k];
+  // CI can supply an unpacked v0.2.0 ZIP. A plain checkout exercises the
+  // same renderer entry points with the seven extra settings removed.
+  const old=process.env.PRISM_PREVIOUS_DIR;
+  const compiler=old ? await import(pathToFileURL(path.join(old,'src/runtime/bundle-compiler.mjs')).href) : null;
+  if(compiler){
+    assert.equal(compiler.BASE_VERSION,'0.2.0');
+    assert.deepEqual(compiler.UI_PARTS,UI_PARTS);
+  }
+  const update={version:'0.2.1',files};
+  const script=compiler ? compiler.compileRuntimeBundle(legacy,update).script :
+    compileRuntimeBundle(cfg,update).script.replace('const initial = '+JSON.stringify(cfg)+';',()=> 'const initial = '+JSON.stringify(legacy)+';');
+  assert.ok(script.includes('const initial = '+JSON.stringify(legacy)+';'));
+  const ctx=await browser.newContext();
+  t.after(()=>ctx.close());
+  await ctx.route('**/*',route=>route.fulfill({contentType:'text/html',body:html}));
+  const errors=[];
+  const load=async(page,source)=>{
+    await page.evaluate(source=>{
+      window.patches=[];
+      window.__codexPrismHostCall=raw=>{
+        const msg=JSON.parse(raw);
+        if(msg.type==='patchConfig')window.patches.push(msg.patch);
+        if(msg.type==='resetConfig')window.reset=true;
+      };
+      Function('location',source)({protocol:'app:',host:'-',pathname:location.pathname,search:''});
+    },source);
+    await page.waitForSelector('#codex-prism-dock-host',{state:'attached'});
+  };
+  const open=async name=>{
+    const page=await ctx.newPage();
+    page.setDefaultTimeout(4600);
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto('https://prism.invalid/'+name+'.html');
+    await page.evaluate(()=>localStorage.setItem('codex-prism:mascot-bond-v1',JSON.stringify({
+      v:1,pets:{cat:{xp:105},dragon:{xp:17}},codex:{}})));
+    await load(page,script);
+    return page;
+  };
+  const panel=async(p,tab)=>{
+    await p.keyboard.press('Alt+Shift+p');
+    await p.locator('[data-tab='+tab+']').click();
+  };
+  const toggle=(p,name)=>p.getByRole('switch',{name,exact:true});
+  const main=await open('index'), second=await open('detached-window');
+  await panel(main,'mascot');
+  assert.equal(await toggle(main,'打字落雪').getAttribute('aria-checked'),'true');
+  await toggle(main,'打字落雪').click();
+  await toggle(main,'自由编队').click();
+  await main.locator('.pet-gallery [data-species=cat]').click();
+  await main.locator('.team-slot[data-species=cat]').click();
+  assert.equal(await main.locator('.bond small').innerText(),'105 XP');
+  await main.getByRole('button',{name:'小龙冬装',exact:true}).click();
+  await main.locator('[data-tab=appearance]').click();
+  await toggle(main,'Dot 背景适配').click();
+  await main.getByRole('group',{name:'标题栏样式'}).getByRole('button',{name:'磨砂'}).click();
+  await second.waitForSelector('html[data-codex-prism-title-style=mist]:not([data-codex-prism-dot-background])');
+  const inspect=async p=>{
+    await p.evaluate(state=>window.__codexPrismApplyHostState(state,false),{...legacy,_revision:'legacy'});
+    assert.equal(await p.locator('html').getAttribute('data-codex-prism-title-style'),'mist');
+    await panel(p,'mascot');
+    assert.deepEqual(await p.locator('.team-slot').evaluateAll(nodes=>nodes.map(n=>n.dataset.species)),['cat','dragon']);
+    assert.equal(await toggle(p,'打字落雪').getAttribute('aria-checked'),'false');
+    assert.equal(await p.getByRole('button',{name:'小龙冬装',exact:true}).getAttribute('aria-pressed'),'false');
+  };
+  await inspect(second);
+  assert.deepEqual(await main.evaluate(()=>window.patches),[]);
+  if(compiler){
+    await load(main,compiler.compileRuntimeBundle(legacy).script);
+    assert.equal(await main.locator('html').getAttribute('data-codex-prism-title-style'),null);
+  }
+  await main.reload();
+  await load(main,script);
+  await inspect(main);
+  const full=compileRuntimeBundle(cfg).script;
+  await main.reload();
+  await load(main,full);
+  await panel(main,'mascot');
+  await toggle(main,'打字落雪').click();
+  const migrated=await main.evaluate(()=>window.patches.at(-1));
+  assert.deepEqual(migrated.mascot.lineup,['cat','dragon']);
+  assert.equal(migrated.mascot.snow,true);
+  assert.equal(migrated.dotBackground,false);
+  assert.equal(migrated.titleStyle,'mist');
+  assert.deepEqual(Object.keys(migrated).sort(),['dotBackground','immersiveTitle','mascot','titleStyle']);
+  await main.reload();
+  await load(main,full);
+  assert.equal(await main.locator('html').getAttribute('data-codex-prism-title-style'),'veil');
+
+  // A corrupt preference must never become a general host config patch.
+  await second.evaluate(()=>localStorage.setItem('codex-prism:view-v1',JSON.stringify({
+    enabled:false,titleStyle:'bad',mascot:{customTeam:true,lineup:['fake']}})));
+  await second.reload();
+  await load(second,script);
+  await panel(second,'mascot');
+  assert.equal(await toggle(second,'自由编队').getAttribute('aria-checked'),'false');
+  await toggle(second,'全员冬装').click();
+  assert.deepEqual(await second.evaluate(()=>window.patches),[]);
+  await second.locator('[data-tab=system]').click();
+  await second.getByRole('button',{name:'重置界面设置',exact:true}).click();
+  await second.getByRole('button',{name:'重置',exact:true}).click();
+  assert.deepEqual(await second.evaluate(()=>[window.reset,localStorage.getItem('codex-prism:view-v1')]),[true,null]);
+  assert.deepEqual(errors,[]);
+});
+
+test('Changing the free team order returns stacked actors to their new slots',async t=>{
+  const page=await fixture(t,{language:'zh-CN',motionLevel:'smooth',mascot:{enabled:true,customTeam:true,lineup:['cat','dragon']}});
+  page.setDefaultTimeout(4600);
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=mascot]').click();
+  await page.getByRole('button',{name:'叠叠乐',exact:true}).click();
+  await page.waitForFunction(()=>{
+    const rect=k=>document.querySelector('[data-mascot-id='+k+']').getBoundingClientRect();
+    return Math.abs(rect('cat').top-rect('dragon').top)>10;
+  });
+  await page.locator('.team-slot[data-species=dragon]').click();
+  await page.waitForFunction(()=>{
+    const rect=k=>document.querySelector('[data-mascot-id='+k+']').getBoundingClientRect();
+    return rect('cat').left-rect('dragon').left>45 && Math.abs(rect('cat').top-rect('dragon').top)<5;
+  });
+});
+
+test('Title bar also follows alternate menu rows and a direct menu without tinting unrelated menus',async t=>{
+  const cfg={themeMode:'dark',wallpaper:{enabled:true,scene:'aurora'},motionLevel:'off',mascot:{enabled:false}};
+  const page=await fixture(t,cfg);
+  await page.mouse.move(150,300);
+  await page.locator('[data-app-shell-frame]').evaluate(frame=>frame.insertAdjacentHTML('afterbegin',
+    '<div data-app-shell-application-menu-bar><div role="menubar"><button>File</button></div></div>'+
+    '<div role="menubar"><button>Edit</button></div><section><div role="menubar"></div></section>'));
+  const menus=page.locator('[role=menubar]');
+  const opacity=()=>menus.evaluateAll(items=>items.map(n=>getComputedStyle(n).opacity));
+  assert.deepEqual(await opacity(),['0.84','0.84','1']);
+  await menus.nth(1).locator('button').focus();
+  assert.deepEqual(await opacity(),['0.84','1','1']);
+  await hostPatch(page,{...cfg,titleStyle:'mist'});
+  const glass=await menus.evaluateAll(([wrapped,direct,other])=>[wrapped.parentElement,direct,other].map(n=>getComputedStyle(n).backdropFilter));
+  assert.match(glass[0],/blur/);
+  assert.match(glass[1],/blur/);
+  assert.equal(glass[2],'none');
+});
+
+test('Full install drops pending preferences on reset in either storage and host event order',async t=>{
+  const cfg=normalizeConfig({language:'zh-CN',mascot:{enabled:false}});
+  const {script}=compileRuntimeBundle(cfg);
+  const page=await browser.newPage();
+  t.after(()=>page.close());
+  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:html}));
+  await page.goto('https://prism.invalid/index.html');
+  for(const hostFirst of [true,false]){
+    const result=await page.evaluate(({script,cfg,hostFirst})=>{
+      const key='codex-prism:view-v1';
+      localStorage.setItem(key,JSON.stringify({dotBackground:false,immersiveTitle:true,titleStyle:'mist',
+        mascot:{customTeam:false,lineup:[],winter:false,winterPets:['dragon'],snow:true}}));
+      window.__codexPrismHostCall=()=>{};
+      Function('location',script)({protocol:'app:',host:'-',pathname:'/index.html',search:''});
+      const style=()=>document.documentElement.dataset.codexPrismTitleStyle;
+      const first=style();
+      const host=()=>window.__codexPrismApplyHostState(cfg,false);
+      const storage=()=>{
+        localStorage.removeItem(key);
+        window.dispatchEvent(new StorageEvent('storage',{key,newValue:null}));
+      };
+      if(hostFirst){host();storage();}else{storage();host();}
+      const last=style();
+      window.__codexPrismDispose();
+      return [first,last];
+    },{script,cfg,hostFirst});
+    assert.deepEqual(result,['mist','veil']);
+  }
 });

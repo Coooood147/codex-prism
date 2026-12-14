@@ -380,3 +380,88 @@ html[data-codex-prism-reduce-codex-motion="1"] {
 }
 
 #codex-prism-mascot-host[data-cp-resting] * { animation-play-state:paused!important; }
+
+/* Dot may keep an embedded thread mounted inside its main thread. Clear
+   only its structural surfaces. Messages, code, sheets and drop targets keep
+   their native paint, and all panes see the same wallpaper/video element. */
+html[data-codex-prism-enabled="1"][data-codex-prism-dot-background="1"] #root .messaging-root {
+  background:var(--cp-bg)!important;
+  color:var(--cp-ink);
+  & :is(.messaging-root,.workspace,.thread-pane,.message-list,.conversation-footer) {
+    background:transparent!important;
+  }
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-dot-background="1"][data-codex-prism-wallpaper="1"] #root {
+  /* The avatar and its fade are anchored siblings outside .messaging-root.
+     Target Dot's anchor prefix, never the generated class or instance ID. */
+  & .pointer-events-none[style*="--orbit-messaging-header-"][class*="--app-shell-content-fade"] {
+    background-image:none!important;
+  }
+  & [style*="--orbit-messaging-header-"] [class~="group/orbit-profile"] span.pointer-events-none.bg-surface {
+    background-color:color-mix(in srgb,var(--cp-card) 72%,var(--cp-bubble))!important;
+  }
+  & .messaging-root {
+    background:transparent!important;
+    /* The bottom inset is a painted border. Keep its height and hit geometry. */
+    & .conversation-footer .composer-wrap { border-bottom-color:transparent!important; }
+    & .composer-wrap [data-codex-composer-root] > [class*="transcriptBackdrop-"],
+    & [data-role="composer"] [class*="background-"][class*="combined-"].pointer-events-none {
+      background:transparent!important;
+    }
+    & :is(.thread-sidebar,.messaging-sidebar) {
+      background:color-mix(in srgb,var(--cp-side) calc(var(--codex-prism-panel-alpha)*100%),transparent)!important;
+    }
+  }
+}
+/* The global menu row and the in-chat header are different nodes. Tint the
+   frame under the top row only, leaving drag, focus and caption buttons alone. */
+html[data-codex-prism-enabled="1"][data-codex-prism-title-style] #root [data-app-shell-frame] {
+  --cp-bar-fill:color-mix(in srgb,var(--cp-side) 36%,transparent);
+  --cp-bar-edge:color-mix(in srgb,var(--cp-side) 55%,transparent);
+  --cp-bar-base:var(--cp-side);
+  --codex-titlebar-tint:transparent!important;
+  background:linear-gradient(to bottom,var(--cp-bar-edge) 0,var(--cp-bar-fill) 24px,transparent 76px),
+    var(--cp-bar-base)!important;
+  & > :is(.h-toolbar-sm,[data-app-shell-application-menu-bar]):has(> [role="menubar"]),
+  & > [role="menubar"], & header[data-app-shell-titlebar] {
+    background-color:transparent!important;
+    --header-tint:transparent!important;
+  }
+  & [role="menubar"] {text-shadow:0 1px 4px color-mix(in srgb,var(--cp-bg) 60%,transparent);}
+}
+html[data-codex-prism-wallpaper="1"][data-codex-prism-title-style] #root [data-app-shell-frame] {
+  --cp-bar-base:transparent;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-title-style="clear"] #root [data-app-shell-frame] {
+  --cp-bar-edge:color-mix(in srgb,var(--cp-side) 14%,transparent);
+  --cp-bar-fill:transparent;
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-title-style="mist"] #root [data-app-shell-frame] {
+  --cp-bar-edge:color-mix(in srgb,var(--cp-tint) 11%,transparent);
+  --cp-bar-fill:color-mix(in srgb,var(--cp-side) 26%,transparent);
+  & > :is(.h-toolbar-sm,[data-app-shell-application-menu-bar]):has(> [role="menubar"]),
+  & > [role="menubar"] {
+    background-color:color-mix(in srgb,var(--cp-side) 46%,transparent)!important;
+    box-shadow:inset 0 -1px var(--cp-line);
+    backdrop-filter:var(--cp-menu-glass,none);
+  }
+}
+html[data-codex-prism-title-style="mist"][data-codex-prism-wallpaper="1"]:not([data-codex-prism-perf-mode],[data-codex-prism-win-blur]) {
+  --cp-menu-glass:blur(12px) saturate(1.14);
+}
+html[data-codex-prism-title-style="veil"] #root [data-app-shell-frame] {
+  & > [role="menubar"], & > :is(.h-toolbar-sm,[data-app-shell-application-menu-bar]) > [role="menubar"] {
+    opacity:var(--cp-menu-opacity,.84);
+    transition:var(--cp-menu-transition,none);
+    &:is(:hover,:focus-within), &:has([aria-expanded="true"]) { opacity:1; }
+  }
+  & > :is(.h-toolbar-sm,[data-app-shell-application-menu-bar]):hover > [role="menubar"] { opacity:1; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-codex-prism-title-style="veil"]:is([data-codex-prism-motion="smooth"],[data-codex-prism-motion="ultra"]):not([data-codex-prism-reduce-codex-motion]) {
+    --cp-menu-transition:opacity 140ms ease-out;
+  }
+}
+@media (forced-colors:active) {
+  html[data-codex-prism-title-style] { --cp-menu-opacity:1; }
+}

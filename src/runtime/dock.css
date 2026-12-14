@@ -289,3 +289,43 @@ svg { flex:none; }
   }
 }
 @keyframes cp-update-turn {to {transform:rotate(1turn)}}
+
+/* Pet cards and ordering share a species accent, even when the UI tint
+   comes from wallpaper. Preview canvases are painted only when rendered. */
+.pet-gallery [data-species="cat"], .team-slots [data-species="cat"] { --coat:#ad8ce9; }
+.pet-gallery [data-species="clawd"], .team-slots [data-species="clawd"] { --coat:#ee8965; }
+.pet-gallery [data-species="dragon"], .team-slots [data-species="dragon"] { --coat:#94bbfa; }
+.pet-gallery [data-species="whale"], .team-slots [data-species="whale"] { --coat:#617bf7; }
+.pet-gallery .portrait-button {
+  position:relative; isolation:isolate; padding:11px 0 9px;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--coat) 11%,transparent),transparent 78%),var(--group-bg);
+  box-shadow:inset 0 0 0 1px var(--hairline);
+}
+.pet-gallery .portrait-button:is(:hover,[aria-pressed=true]) {
+  background:linear-gradient(155deg,color-mix(in srgb,var(--coat) 27%,transparent),transparent),var(--group-bg);
+  box-shadow:inset 0 0 0 1.35px color-mix(in srgb,var(--coat) 74%,var(--ink-primary));
+}
+.pet-index {
+  position:absolute; top:5px; right:5px; background:var(--coat); border-radius:5px; font:600 10px/1 var(--font-mono);
+  width:15px; height:15px; display:grid; place-items:center; color:#101426;
+}
+.team-slots,.outfit-picks { display:flex; flex-wrap:wrap; gap:5px; }
+.team-slot,.outfit-picks .chip {
+  min-height:31px; border-radius:9px; font-size:12px; display:flex; align-items:center;
+  justify-content:center; flex:1 0 auto; padding:6px 7px; gap:4px;
+}
+.team-slots {padding:4px; background:var(--recessed); border-radius:12px;}
+.team-slot {color:var(--ink-muted);cursor:grab;}
+.team-slot:first-child,.team-slot:hover,.team-slot.drop {
+  color:var(--ink-primary);background:var(--seg-active-bg);box-shadow:var(--seg-active-shadow);
+}
+.team-slot.drop {outline:1px solid var(--accent);}
+.team-dot {width:7px;height:7px;border-radius:2px;background:var(--coat);}
+.winter-wardrobe {
+  background:linear-gradient(125deg,color-mix(in srgb,#70b9ff 10%,transparent),transparent 72%),var(--group-bg);
+}
+.bar-styles .segment {flex:1;}
+@media (prefers-reduced-motion:no-preference) {
+  :host(:is([data-motion="smooth"],[data-motion="ultra"])) .pet-gallery .portrait {transition:transform 170ms ease-out;}
+  :host(:is([data-motion="smooth"],[data-motion="ultra"])) .portrait-button:hover .portrait {transform:translateY(-2px);}
+}

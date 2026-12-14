@@ -295,7 +295,7 @@ function mountPrismDock() {
   });
   syncPosition();
   return {
-    apply, updateState, offline:()=>mediaError('offline'),mediaError,
+    apply, updateState, toast, offline:()=>mediaError('offline'),mediaError,
     synced(media) {
       if (media && ui.busy) {
         clearTimeout(busyTimer);ui.busy=false;

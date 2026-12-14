@@ -263,3 +263,48 @@ test('display pacing tracks high refresh signals, sheds work under load and reco
   assert.ok(pace.gap(now)>16);
   config.adaptiveFps=false;assert.equal(pace.gap(now),16);
 });
+
+test('Dot and titlebar preferences, custom team and winter selections survive independent switches',t=>{
+  const home=fs.mkdtempSync(path.join(os.tmpdir(),'prism-stage-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const old=normalizeConfig({mascot:{group:'pair',species:'dragon',winter:true}});
+  assert.equal(old.mascot.customTeam,false);
+  assert.equal(old.mascot.snow,true);
+  assert.equal(old.mascot.group,'pair');
+  updateConfigPatch({dotBackground:false,immersiveTitle:true,titleStyle:'mist',
+    mascot:{customTeam:true,lineup:['dragon','cat','whale','cat','bad'],winter:true,snow:false,winterPets:['cat','whale','whale']}},home);
+  const one=readConfig(home);
+  assert.deepEqual(one.mascot.lineup,['dragon','cat','whale']);
+  assert.deepEqual(one.mascot.winterPets,['cat','whale']);
+  assert.equal(one.mascot.snow,false);
+  updateConfigPatch({dotBackground:true,immersiveTitle:false,mascot:{customTeam:false,winter:false,snow:true}},home);
+  const two=readConfig(home);
+  assert.deepEqual([two.dotBackground,two.immersiveTitle,two.titleStyle],[true,false,'mist']);
+  assert.deepEqual(two.mascot.lineup,one.mascot.lineup);
+  assert.deepEqual(two.mascot.winterPets,one.mascot.winterPets);
+  assert.equal(two.mascot.snow,true);
+  assert.equal(normalizeConfig({mascot:{lineup:[],customTeam:true}}).mascot.lineup.length,1);
+  assert.equal(normalizeConfig({titleStyle:'weird'}).titleStyle,'veil');
+  assert.deepEqual(normalizeConfig({mascot:{winter:true,winterPets:['unknown']}}).mascot.winterPets,
+    createDefaultConfig().mascot.winterPets);
+});
+
+test('all four winter sprites follow poses, preserve eyes, use real palette keys and reuse layers',()=>{
+  const files=['winter','rig'].map(f=>fs.readFileSync(new URL('../src/runtime/optics/'+f+'.js',import.meta.url),'utf8'));
+  const art=vm.runInNewContext(files.join('\n')+'\nmascotRig.mascotArt',{window:{},performance});
+  for(const kind of ['cat','clawd','whale','dragon']){
+    for(const pose of ['idle','sleep','walk','taskLab','happy','typing','peek','flat']){
+      const base=art.buildClipLayers(kind,pose,0,{winter:false});
+      const warm=art.buildClipLayers(kind,pose,0,{winter:true});
+      const extra=warm.filter(part=>!base.includes(part));
+      if(pose==='idle'){
+        assert.ok(extra.length>=2,kind);
+        const again=art.buildClipLayers(kind,pose,0,{winter:true});
+        assert.ok(extra.every(part=>again.includes(part)));
+      }
+      for(const part of extra)for(const row of part.rows)for(const ch of row)if(ch!=='.')assert.ok(art.PALETTES[kind][ch],ch);
+      const eye=base.find(f=>f.rows.some(r=>r.includes('o')));
+      if(eye)assert.ok(warm.includes(eye));
+    }
+  }
+});

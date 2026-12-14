@@ -169,9 +169,23 @@ function appearanceView(ui) {
   const tintStrip=el('div','tint-strip',...Array.from({length:4},()=>el('i')));
   tintStrip.setAttribute('aria-hidden','true');
   const nativeLabel=text('原生配色','Native colors');
+  const dotLabel=text('Dot 背景适配','Dot background');
+  const titleLabel=text('沉浸式标题栏','Immersive title bar');
+  const surfaces=card(
+    line(dotLabel,toggle(dotLabel,config.dotBackground,v=>patchConfig({dotBackground:v}))),
+    line(titleLabel,toggle(titleLabel,config.immersiveTitle,v=>patchConfig({immersiveTitle:v}))),
+    config.immersiveTitle && segments(text('标题栏样式','Title style'),[
+      ['clear',text('通透','Clear')],['mist',text('磨砂','Frosted')],['veil',text('沉浸','Focus')]],
+      config.titleStyle,v=>patchConfig({titleStyle:v}),'wide bar-styles'),
+    config.immersiveTitle && note(!config.wallpaper.enabled
+      ? text('开启壁纸后，画面会延伸到菜单栏。','Enable wallpaper to extend it behind the menu.')
+      : config.titleStyle==='veil' ? text('菜单常驻，悬停或键盘聚焦时提亮。','Menus brighten on hover and keyboard focus.')
+      : config.titleStyle==='mist' ? text('只柔化顶部菜单，轻量模式下保留底色。','Softens the top row. Lightweight mode keeps only the tint.')
+      : text('壁纸直接延伸至窗口顶端。','Extends wallpaper to the window edge.')));
   const bubble=text('气泡材质','Message style'), corner=text('圆角','Corners'), glow=text('环境光','Ambient light');
   return [
     el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()})))),themes),
+    surfaces,
     card(line(el('span','tint-label',autoLabel,tintStrip),
           toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}))),
       autoOn && !config.wallpaper.enabled && note(text('打开壁纸后，强调色会随画面变化。','Enable a wallpaper to sample its colors.')),
@@ -323,7 +337,7 @@ function motionView(ui) {
 
 function bondPanel() {
   const snapshot = mascot.bond();
-  const level = bondCore.resolveBondLevel(snapshot.pets[config.mascot.species].xp);
+  const level = bondCore.resolveBondLevel(snapshot.pets[petLineup(config.mascot)[0]].xp);
   const names = text('轻触,抚摸,甜甜圈,咖啡,唤醒,叠叠乐,抛接,彩虹猫,标点,敬礼,小剧场,交接,复制代码,水波,完成任务,导入壁纸,碰面,迷你蟹',
     'Poke,Pet,Donut,Coffee,Wake,Stack,Toss,Rainbow,Typing,Salute,Theater,Switch,Copy code,Ripple,Complete,Import,Meet,Minis').split(',');
   const progress = el('div','bond-meter',el('i'));
@@ -340,15 +354,91 @@ function bondPanel() {
 function mascotView(ui) {
   const pet = config.mascot, update = obj => patchConfig({mascot:obj});
   const title = text('像素伙伴','Pixel companions');
-  const roster = el('div','roster');
-  for (const [kind,label] of [['cat',text('紫猫','Cat')],['clawd','Clawd'],['dragon',text('小龙','Dragon')],['whale',text('蓝鲸','Whale')]]) {
-    const canvas = el('canvas','portrait');
-    canvas.width=100;canvas.height=72;
-    mascotRig.mascotArt.drawMainActor(canvas.getContext('2d'),kind,'idle',0,4,6,4);
-    roster.append(pressed(button('portrait-button',label,()=>patchConfig({enabled:true,mascot:{species:kind,enabled:true}}),canvas,label),pet.species===kind));
+  const names={cat:text('紫猫','Cat'),clawd:'Clawd',dragon:text('小龙','Dragon'),whale:text('蓝鲸','Whale')};
+  const members=petLineup(pet), all=Object.keys(names);
+  const custom=text('自由编队','Custom team');
+  const winter=text('全员冬装','Winter wardrobe');
+  const snow=text('打字落雪','Typing snow');
+  const roster=el('div','roster pet-gallery');
+  const outfitRow=el('div','outfit-picks');
+  const pick=(kind)=>{
+    const lineup=members.includes(kind)?members.filter(k=>k!==kind):[...members,kind];
+    if(!lineup.length)return ui.toast(text('至少保留一只伙伴','Keep at least one companion'));
+    update({lineup});
+  };
+  for(const [kind,label] of Object.entries(names)){
+    const canvas=el('canvas','portrait');
+    canvas.width=104;canvas.height=80;
+    canvas.setAttribute('aria-hidden','true');
+    const wears=pet.winterPets.includes(kind);
+    mascotRig.mascotArt.drawMainActor(canvas.getContext('2d'),kind,'idle',0,5,7,4,{winter:pet.winter && wears,reduced:true});
+    const index=members.indexOf(kind);
+    const active=pet.customTeam ? index>=0 : pet.species===kind;
+    const choose=()=>pet.customTeam?pick(kind):patchConfig({enabled:true,mascot:{species:kind,enabled:true}});
+    const badge=el('span','pet-index',pet.customTeam && index>=0 ? String(index+1) : icon('check',11));
+    badge.setAttribute('aria-hidden','true');
+    const tile=pressed(button('portrait-button',label,choose,active && badge,canvas,label),active);
+    tile.dataset.species=kind;
+    roster.append(tile);
+    if(pet.winter){
+      const dress=pressed(button('chip',label+text('冬装',' outfit'),()=>{
+        const winterPets=wears?pet.winterPets.filter(k=>k!==kind):[...pet.winterPets,kind];
+        update({winterPets,winter:!!winterPets.length});
+      },wears && icon('check',12),label),wears);
+      outfitRow.append(dress);
+    }
   }
-  const modeTitle = text('出场阵容','Group'),sizeTitle=text('尺寸','Size'),tiny=text('迷你蟹','Mini crabs');
-  const winter=text('冬装与打字落雪','Winter outfit and snow'),sleep=text('空闲时打盹','Nap when idle');
+  function orderRow(){
+    const row=el('div','team-slots');
+    let dragged=-1;
+    const move=(from,to)=>{
+      if(from<0 || to<0 || from>=members.length || to>=members.length || from===to)return;
+      const lineup=[...members];
+      lineup.splice(to,0,...lineup.splice(from,1));
+      update({lineup});
+    };
+    members.forEach((kind,i)=>{
+      const btn=button('team-slot',text('设为领队 · ','Lead with ')+names[kind],()=>move(i,0),
+        el('span','team-dot'),names[kind]);
+      btn.dataset.species=kind;
+      btn.title=i?text('移到首位','Move to front'):text('领队 · 负责任务反馈','Leader · Handles tasks');
+      btn.draggable=members.length>1;
+      btn.onkeydown=e=>{
+        if(e.key==='ArrowLeft' || e.key==='ArrowRight'){
+          e.preventDefault();
+          move(i,i+(e.key==='ArrowLeft'?-1:1));
+        }
+      };
+      btn.ondragstart=e=>{dragged=i;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('application/x-codex-prism-pet',kind);e.stopPropagation();};
+      btn.ondragover=e=>{
+        if(dragged<0)return;
+        e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='move';
+        btn.classList.add('drop');
+      };
+      btn.ondragleave=()=>btn.classList.remove('drop');
+      btn.ondragend=()=>{dragged=-1;row.querySelectorAll('.drop').forEach(n=>n.classList.remove('drop'));};
+      btn.ondrop=e=>{
+        if(dragged<0)return;
+        e.preventDefault();e.stopPropagation();btn.classList.remove('drop');
+        move(dragged,i);dragged=-1;
+      };
+      row.append(btn);
+    });
+    return row;
+  }
+  const modeTitle=text('出场阵容','Group'),sizeTitle=text('尺寸','Size'),tiny=text('迷你蟹','Mini crabs');
+  const sleep=text('空闲时打盹','Nap when idle');
+  const team=card(line(custom,toggle(custom,pet.customTeam,v=>update({customTeam:v,
+      lineup:pet.lineup.length?pet.lineup:members}))),
+    pet.customTeam ? heading(text('出场顺序','Team order'),el('span','metric',members.length+' / 4')) :
+      line(modeTitle,segments(modeTitle,[['solo',text('单只','Solo')],['pair',text('双宠','Pair')],['quad',text('全员','All')]],pet.group,v=>update({group:v}))),
+    pet.customTeam && orderRow(),
+    pet.customTeam && note(text('点头像增减成员，拖动名字排序。点名字设为领队。','Tap a portrait to add or remove. Drag names or use arrow keys to sort. Click a name to lead.')));
+  const wardrobe=card(
+    line(winter,toggle(winter,pet.winter,v=>update({winter:v,winterPets:pet.winterPets.length?pet.winterPets:all}))),
+    pet.winter && outfitRow,
+    line(snow,toggle(snow,pet.snow,v=>update({snow:v}))));
+  wardrobe.classList.toggle('winter-wardrobe',pet.winter);
   const taskLabel=text('任务联动','Task reactions');
   const taskButtons=el('div','tricks task-previews');
   for(const [phase,label] of [['working',text('敲键盘','Typing')],['done',text('庆祝','Cheer')],['error',text('抱头','Oops')]]) {
@@ -366,17 +456,17 @@ function mascotView(ui) {
     const play=button('chip',l,()=>{
       if(!mascot.play(k)) ui.toast(text('请先打开带输入框的对话','Open a conversation to play'));
     },icon('play',12),l);
-    play.disabled=!config.enabled || !pet.enabled || !moving() || (pet.group==='solo' && ['stack','theater','switch'].includes(k));
+    play.disabled=!config.enabled || !pet.enabled || !moving() || (members.length<2 && ['stack','theater','switch'].includes(k));
     actions.append(play);
   }
   const habitats=text('昼夜自动,台灯,灯笼,蜡烛,篝火,水晶,星光瓶,仙人掌,沙漏,咖啡,书堆,黑胶',
     'Auto,Lamp,Lantern,Candle,Campfire,Crystal,Star jar,Cactus,Sandglass,Coffee,Books,Vinyl').split(',');
   return [
     el('section','themes',heading(title,toggle(title,pet.enabled,v=>update({enabled:v}))),roster),
-    card(line(modeTitle,segments(modeTitle,[['solo',text('单只','Solo')],['pair',text('双宠','Pair')],['quad',text('全员','All')]],pet.group,v=>update({group:v}))),
-      line(sizeTitle,segments(sizeTitle,[['sm',text('小巧','Small')],['md',text('标准','Regular')]],pet.size,v=>update({size:v}))),
+    team,wardrobe,
+    card(line(sizeTitle,segments(sizeTitle,[['sm',text('小巧','Small')],['md',text('标准','Regular')]],pet.size,v=>update({size:v}))),
       line(tiny,toggle(tiny,pet.minis,v=>update({minis:v}))),
-      line(winter,toggle(winter,pet.winter,v=>update({winter:v}))),line(sleep,toggle(sleep,pet.sleepOnIdle,v=>update({sleepOnIdle:v})))),
+      line(sleep,toggle(sleep,pet.sleepOnIdle,v=>update({sleepOnIdle:v})))),
     card(heading(taskLabel,toggle(taskLabel,pet.taskReactions,v=>update({taskReactions:v}))),
       taskButtons,note(text('点击预览动作。手动停止时，伙伴会点头收工。','Preview a reaction. Stopping a reply gets a nod.'))),
     card(heading(text('互动','Play')),actions,
@@ -506,6 +596,6 @@ function systemView(ui) {
       el('code','source','github.com/RMvdesi/obsidian-prism'),
       note('0DNANCY · AG Pulse · LLYSH-HANNARI · yiheng8023 · chimney'),
       el('code','source',VERSION)),
-    button('upload',text('重置界面设置','Reset appearance'),()=>ui.ask(text('恢复初始设置？保留壁纸图库和收藏。','Restore defaults and keep the gallery?'),text('重置','Reset'),()=>sendHost({type:'resetConfig'}))),
+    button('upload',text('重置界面设置','Reset appearance'),()=>ui.ask(text('恢复初始设置？保留壁纸图库和收藏。','Restore defaults and keep the gallery?'),text('重置','Reset'),preferences.reset)),
   ];
 }

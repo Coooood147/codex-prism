@@ -64,6 +64,9 @@ export function createDefaultConfig() {
     onDemand: true,
     smartVideo: true,
     nativeExport: true,
+    dotBackground: true,
+    immersiveTitle: true,
+    titleStyle: 'veil',
     deepSleep: true,
     highRefresh: true,
     taskFlow: true,
@@ -102,8 +105,12 @@ export function createDefaultConfig() {
       sleepOnIdle: true,
       taskReactions: true,
       group: 'pair',
+      customTeam: false,
+      lineup: [],
       minis: false,
       winter: false,
+      winterPets: [...MASCOT_SPECIES],
+      snow: false,
       habitat: 'auto',
     },
   };
@@ -163,6 +170,13 @@ export function normalizeConfig(raw) {
   const gallery = new Set([...SCENES, SPECTRUM.file, ...unique.keys()]);
   const subset = (keys, allowed) => [...new Set(Array.isArray(keys) ? keys.filter(k => allowed.has(k)) : [])];
 
+  const species=pickEnum(msSrc.species, MASCOT_SPECIES, def.mascot.species);
+  const allowedPets=new Set(MASCOT_SPECIES);
+  const lineup=subset(msSrc.lineup,allowedPets);
+  if(msSrc.customTeam===true && !lineup.length)lineup.push(species);
+  const winterPets=subset(msSrc.winterPets,allowedPets);
+  const useDefaultWardrobe=!Array.isArray(msSrc.winterPets) || (msSrc.winter===true && !winterPets.length);
+
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : def.enabled,
     language: pickEnum(src.language, LANGUAGES, def.language),
@@ -188,6 +202,9 @@ export function normalizeConfig(raw) {
     onDemand: typeof src.onDemand === 'boolean' ? src.onDemand : def.onDemand,
     smartVideo: typeof src.smartVideo === 'boolean' ? src.smartVideo : def.smartVideo,
     nativeExport: typeof src.nativeExport === 'boolean' ? src.nativeExport : def.nativeExport,
+    dotBackground: src.dotBackground !== false,
+    immersiveTitle: src.immersiveTitle !== false,
+    titleStyle: pickEnum(src.titleStyle,['clear','mist','veil'],def.titleStyle),
     deepSleep: src.deepSleep !== false,
     highRefresh: src.highRefresh !== false,
     taskFlow: src.taskFlow !== false,
@@ -222,12 +239,17 @@ export function normalizeConfig(raw) {
     },
     mascot: {
       enabled: typeof msSrc.enabled === 'boolean' ? msSrc.enabled : def.mascot.enabled,
-      species: pickEnum(msSrc.species, MASCOT_SPECIES, def.mascot.species),
+      species,
+      customTeam: msSrc.customTeam===true,
+      lineup,
       size: pickEnum(msSrc.size, MASCOT_SIZES, def.mascot.size),
       taskReactions: typeof msSrc.taskReactions === 'boolean' ? msSrc.taskReactions : def.mascot.taskReactions,
       group: pickEnum(msSrc.group, ['solo', 'pair', 'quad'], def.mascot.group),
       minis: msSrc.minis === true,
       winter: msSrc.winter === true,
+      winterPets: useDefaultWardrobe ? def.mascot.winterPets : winterPets,
+      // v0.2.0 stored the outfit and typing snow under a single switch.
+      snow: typeof msSrc.snow==='boolean' ? msSrc.snow : msSrc.winter===true,
       habitat: pickEnum(msSrc.habitat, HABITATS, def.mascot.habitat),
       sleepOnIdle: typeof msSrc.sleepOnIdle === 'boolean' ? msSrc.sleepOnIdle : def.mascot.sleepOnIdle,
     },

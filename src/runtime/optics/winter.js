@@ -67,8 +67,52 @@ const winterDecor = (function (G) {
     return hit;
   };
 
+  // All patterns share the pixel palette of the existing sprites. Anchor
+  // them to each pose's silhouette, then let the rig draw faces and props.
+  const outfits = {
+    cat: {
+      // Cherry ear warmers, a striped rose scarf and a gold bell.
+      top:['....HHHHHHHH....','...HP......PH...','..HP........PH..','.wHp........pHw.','.pPH........HPp.','..P..........P..'],
+      neck:['wwpPHppHPpww','PPPHHyyHHPPP','..pP.yV.....','..HP........'],
+      alt:['wwpPHppHPpww','PPPHHyyHHPPP','.pP..yV.....','.HP.........'],
+    },
+    dragon: {
+      // Amber aviator visor nestled between the horns, pine scarf.
+      top:['....yyyy.yyyy...','...nVYwYyVYwYn..','....YYYY.YYYY...'],
+      neck:['SSWSSWyySWSS','SSSSSyySSSSS','.........SW.','.........WS.'],
+      alt:['SSWSSWyySWSS','SSSSSyySSSSS','..........SW','..........WS'],
+    },
+    whale: {
+      // Knitted saffron watch cap and a cream sailor tie.
+      top:['......Vw........','.....wVw........','....yyyyy.......','...YyYyYyy......','..wwVwwVwww.....'],
+      neck:['.wVwwrRwwVw.','....wrxw....','.....rR.....'],
+      alt:['.wVwwrRwwVw.','....wrxw....','....rR......'],
+    },
+  };
+  function companionLayers({kind,poseKey,body,reduced,tickIdx,hasTopProp}) {
+    const art=outfits[kind];
+    if(!art || !body?.rows?.length)return null;
+    const h=body.rows.length, x=body.ox+Math.floor(body.rows[0].length/2), y=body.oy;
+    if(h<4)return null;
+    const parts=[];
+    const key=kind+':'+x+':'+y+':'+h;
+    const sway=!reduced && !STATIC_POSES.has(poseKey) && (Math.floor(tickIdx/2)&1);
+    if(!hasTopProp && !HAT_HIDE_POSES.has(poseKey)) {
+      const offset=kind==='cat'?3:kind==='dragon'?1:0;
+      parts.push(cachedLayer('top:'+key,art.top,x-8,y-art.top.length+offset));
+    }
+    if(h>=6){
+      const scarf=sway?art.alt:art.neck;
+      const neckY=y+h-(kind==='whale'?4:2);
+      // Sleeping cats tuck their feet underneath. Keep the scarf above ground.
+      const rows=Math.max(1,Math.min(scarf.length,10-neckY));
+      const id='neck:'+key+':'+Number(sway);
+      parts.push(LAYER_CACHE.get(id) || cachedLayer(id,scarf.slice(0,rows),x-6,neckY));
+    }
+    return parts;
+  }
   function buildWinterLayers(ctx = {}) {
-    if (ctx.kind !== 'clawd') return null;
+    if (ctx.kind !== 'clawd') return companionLayers(ctx);
 
     const poseKey = String(ctx.poseKey || 'idle');
     const bodyKey = String(ctx.bodyKey || 'stand');
