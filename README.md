@@ -23,9 +23,9 @@
 
 [![Blue and violet light trails in Prism Spectrum](./assets/spectrum/preview.jpg)](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4)
 
-Press **Alt + Shift + P**, open **Gallery → Scenes**, and select **Prism Spectrum** at the top. It loops silently offline and leaves all 16 local import slots available.
+Press **Alt + Shift + P**, open **Gallery → Scenes**, and select **Prism Spectrum** at the top. It plays silently offline and leaves all 16 local import slots available. Prism buffers the start of the next loop in advance for continuous motion.
 
-[Download the original MP4 (1920 × 1080, 60 fps, 12 seconds, about 25 MB)](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4). On older versions, use the import button in **Gallery** to open the file.
+[Download the seamless loop (MP4, 1920 × 1080, 60 fps, 12 seconds, about 18 MB)](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4). On older versions, use the import button in **Gallery** to open the file.
 
 To match the demo, choose **Obsidian**, enable **Wallpaper colors**, and set Refraction to 94% and Intensity to 81%. In **Gallery**, set Tint to 9%, Blur to 0 px, Panels to 39%, Bubbles to 54%, and Chat mask to 3%.
 

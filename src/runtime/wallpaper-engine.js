@@ -14,6 +14,8 @@
     let mediaEl = null;
     let dimEl = null;
     let objectUrl = null;
+    let spectrumBlob = null;
+    let stream = null;
     let currentKind = 'none';
     let currentFile = '';
     let pauseOnBlur = true;
@@ -57,7 +59,13 @@
       return layer;
     }
 
+    function stopStream() {
+      stream?.dispose();
+      stream = null;
+    }
+
     function removeLayer() {
+      stopStream();
       if (mediaEl) {
         try { if (typeof mediaEl.pause === 'function') mediaEl.pause(); } catch {}
         mediaEl.remove();
@@ -71,6 +79,8 @@
     }
 
     function revokeUrl() {
+      stopStream();
+      spectrumBlob = null;
       if (objectUrl) {
         try { URL.revokeObjectURL(objectUrl); } catch {}
         objectUrl = null;
@@ -107,6 +117,7 @@
       if (!hostLayer) return;
       const wantTag = !useScene && ready && currentKind === 'video' ? 'VIDEO' : 'IMG';
       if (!mediaEl || mediaEl.tagName !== wantTag) {
+        stopStream();
         mediaEl?.pause?.();
         mediaEl?.remove();
         mediaEl = doc.createElement(wantTag === 'VIDEO' ? 'video' : 'img');
@@ -123,13 +134,21 @@
       }
       const key = wp.scene || wp.file;
       const mediaSrc = showPoster || objectUrl;
-      if (mediaEl.dataset.source !== key || (!useScene && mediaEl.src !== mediaSrc)) {
+      if (mediaEl.dataset.source !== key || (!useScene && mediaEl.src !== (stream?.url || mediaSrc))) {
+        stopStream();
         mediaEl.dataset.source = key;
         if (wantTag === 'VIDEO') {
           if (spectrum && catalogs.videoPreview) mediaEl.poster = catalogs.videoPreview;
           else mediaEl.removeAttribute('poster');
         }
-        mediaEl.src = useScene ? sceneImage(wp.scene, true) : mediaSrc;
+        if (wantTag === 'VIDEO' && spectrumBlob) {
+          stream = spectrumStream(mediaEl, spectrumBlob, () => {
+            stopStream();
+            mediaEl.src = objectUrl;
+            applyAll(false);
+          });
+        }
+        mediaEl.src = useScene ? sceneImage(wp.scene, true) : stream?.url || mediaSrc;
       }
       syncVideoPlayback();
     }
@@ -151,6 +170,7 @@
         apply(cfg);
         return;
       }
+      if (currentFile === catalogs.spectrum.file) spectrumBlob = blob;
       objectUrl = URL.createObjectURL(blob);
       apply(cfg);
     }

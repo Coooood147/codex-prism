@@ -10,7 +10,7 @@ import { createDefaultConfig, normalizeConfig, SCENES, HABITATS, MAX_LIBRARY } f
 const scripts = [
   'optics/spring.js', 'optics/ripple-core.js', 'optics/rim.js', 'optics/caret.js',
   'optics/bond.js', 'optics/winter.js', 'optics/rig.js',
-  'optics/color.js', 'optics/glass.js', 'scenes.js', 'wallpaper-engine.js', 'smooth-caret.js', 'mascot-companion.js',
+  'optics/color.js', 'optics/glass.js', 'scenes.js', 'spectrum-loop.js', 'wallpaper-engine.js', 'smooth-caret.js', 'mascot-companion.js',
   'scheduling.js', 'task-signals.js', 'task-feedback.js', 'composer-controls.js', 'conversation.js', 'dock-views.js', 'prism-dock.js', 'runtime-entry.js',
 ];
 const styles = ['theme-styles.css','composer-controls.css','task-feedback.css'];

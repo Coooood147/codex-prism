@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 // The @ prefix is outside the local library's filename alphabet.
 export const SPECTRUM = Object.freeze({ file: '@spectrum', name: 'Prism Spectrum', mime: 'video/mp4' });
 export const spectrumVideo = {
-  file: 'assets/spectrum/Prism-Spectrum.mp4', size: 25048368,
-  sha256: 'ef38c5748e513d2114dacd65641befb5549a65973b3ddc6885c84dc76617367c',
+  file: 'assets/spectrum/Prism-Spectrum.mp4', size: 18212767,
+  sha256: '61d31dab0499f51a05169fd84bb27cba286f0810ab0cd128e5d8ffaeb1178d64',
 };
 export const spectrumPoster = {
   file: 'assets/spectrum/preview.jpg', size: 32806,

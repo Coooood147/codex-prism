@@ -151,6 +151,16 @@ test('Prism Spectrum goes from an offline poster to the actual looping MP4 and b
   assert.equal(await video.evaluate(v=>v.paused),true);
   await hide(false);
   await page.waitForFunction(()=>!document.querySelector('video.cp-wp-media').paused);
+  // Watch playback cross the original 12 s boundary without a native seek.
+  // Speed up this regression, but don't alter currentTime or skip the seam.
+  await video.evaluate(v=>{
+    window.seam={src:v.src,seeks:0};
+    v.addEventListener('seeking',()=>window.seam.seeks++);
+    v.playbackRate=2;
+  });
+  await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>12.25,null,{timeout:13000});
+  assert.deepEqual(await video.evaluate(v=>[v.src===window.seam.src,window.seam.seeks,v.buffered.length,
+    v.buffered.start(0)>0,v.buffered.end(0)>13,v.buffered.end(0)<20,v.paused]),[true,0,1,true,true,true,false]);
   await page.getByRole('button',{name:'最近',exact:true}).click();
   assert.equal(await tile.getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'本地',exact:true}).click();
@@ -161,6 +171,21 @@ test('Prism Spectrum goes from an offline poster to the actual looping MP4 and b
   assert.equal(await poster.getAttribute('data-source'),'aurora');
   assert.equal(await video.count(),0);
   assert.deepEqual(requests,[]);
+});
+
+test('Prism Spectrum falls back to a muted native loop when the stream cannot open',async t=>{
+  const cfg=normalizeConfig({mascot:{enabled:false},wallpaper:{...SPECTRUM,enabled:true}});
+  const page=await fixture(t,cfg);
+  await page.evaluate(()=>{
+    window.streamAttempts=0;
+    MediaSource.prototype.addSourceBuffer=()=>{window.streamAttempts++;throw new Error('buffer unavailable');};
+  });
+  await transferWallpaper({evaluate:expression=>page.evaluate(expression)},cfg);
+  await page.evaluate(settings=>window.__codexPrismApplyHostState(settings,true),cfg);
+  await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>0.1,null,{timeout:8000});
+  const native=page.locator('video.cp-wp-media');
+  assert.deepEqual(await native.evaluate(v=>[window.streamAttempts,v.duration,v.muted,v.loop,v.paused,v.error]),[1,12,true,true,false,null]);
+  await page.waitForSelector('html[data-codex-prism-tint="1"]');
 });
 
 const transparent = 'rgba(0, 0, 0, 0)';

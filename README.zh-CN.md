@@ -23,9 +23,9 @@
 
 [![蓝紫色光带交错的极光流光壁纸](./assets/spectrum/preview.jpg)](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4)
 
-按 **Alt + Shift + P**，打开 **壁纸 → 精选**，点第一张 **极光流光**。视频随插件安装，离线静音循环播放，保留全部 16 个本地导入名额。
+按 **Alt + Shift + P**，打开 **壁纸 → 精选**，点第一张 **极光流光**。视频随插件安装，离线静音播放，保留全部 16 个本地导入名额。新版会提前缓冲下一轮画面，让光带在循环时自然衔接。
 
-[单独下载原片（MP4，1920 × 1080，60 帧/秒，12 秒，约 25 MB）](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4)。旧版用户也可以在 **壁纸 → 导入图片或视频** 里选择这个文件。
+[下载无缝循环版（MP4，1920 × 1080，60 帧/秒，12 秒，约 18 MB）](https://raw.githubusercontent.com/XiGuaOhh/codex-prism/main/assets/spectrum/Prism-Spectrum.mp4)。旧版用户也可以在 **壁纸 → 导入图片或视频** 里选择这个文件。
 
 想调出演示里的通透感，可以用 **黑曜**，开启 **壁纸智能取色**，把折射强度调到 94%、光效强度调到 81%。在 **壁纸 → 光学调节** 里设置底色遮罩 9%、景深模糊 0 px、面板浓度 39%、气泡浓度 54%、对话蒙版 3%。
 
