@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { createDefaultConfig, normalizeConfig, MAX_LIBRARY, SCENES, HABITATS } from '../src/config/schema.mjs';
-import { saveWallpaperBuffer, clearWallpaper, updateConfigPatch, readConfig, readPreviews, ensureDataDirs } from '../src/config/store.mjs';
+import { saveWallpaperBuffer, clearWallpaper, updateConfigPatch, readConfig, readPreviews, ensureDataDirs, resolveWallpaperFilePath } from '../src/config/store.mjs';
+import { SPECTRUM } from '../src/config/spectrum.mjs';
+import { activeMediaKey, selectWallpaperFile, transferWallpaper } from '../src/daemon/wallpaper-media.mjs';
 import { compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
 
 test('older settings preserve the linked image and do not turn on a wallpaper', () => {
@@ -88,6 +90,49 @@ test('full gallery does not evict saved files', t => {
   assert.ok(fs.existsSync(first.target));
   assert.equal(add(0).fileName,first.fileName);
   assert.equal(readConfig(home).wallpaper.library.length,MAX_LIBRARY);
+});
+
+test('the built-in video persists outside the import limit and only accepts trusted metadata', t=>{
+  const home=isolated(t);
+  const library=Array.from({length:MAX_LIBRARY},(_,i)=>({file:i+'.jpg',name:i+'.jpg',mime:'image/jpeg'}));
+  const patch={file:SPECTRUM.file,kind:'image',name:'fake',mime:'text/html',library:[]};
+  selectWallpaperFile({library},patch);
+  assert.deepEqual(patch,SPECTRUM);
+  const keys=[SPECTRUM.file,library[0].file,'@unknown'];
+  updateConfigPatch({wallpaper:{...patch,enabled:true,library,recent:keys,favorites:keys}},home);
+  const cfg=readConfig(home);
+  assert.equal(activeMediaKey(cfg,home),SPECTRUM.file);
+  assert.equal(cfg.wallpaper.kind,'video');
+  assert.deepEqual(cfg.wallpaper.library,library);
+  assert.deepEqual(cfg.wallpaper.favorites,keys.slice(0,2));
+  assert.deepEqual(cfg.wallpaper.recent,keys.slice(0,2));
+  assert.equal(resolveWallpaperFilePath(SPECTRUM.file,home),null);
+  assert.deepEqual(clearWallpaper(home,SPECTRUM.file),cfg);
+  assert.equal(activeMediaKey({...cfg,enabled:false},home),'');
+  for (const override of [{scene:'aurora'},{enabled:false}]) {
+    assert.equal(activeMediaKey({...cfg,wallpaper:{...cfg.wallpaper,...override}},home),'');
+  }
+  const untrusted={file:'@unknown',name:'bad file',mime:'video/mp4',library:[]};
+  selectWallpaperFile(cfg.wallpaper,untrusted);
+  assert.deepEqual(untrusted,{});
+  const local={file:library[1].file,mime:'video/mp4'};
+  selectWallpaperFile(cfg.wallpaper,local);
+  assert.deepEqual(local,library[1]);
+  const {script}=compileRuntimeBundle(cfg);
+  assert.ok(script.includes('data:image/jpeg;base64,'));
+  assert.ok(!script.includes('data:video/mp4') && script.length < 2_000_000);
+});
+
+test('a local import still transfers in independently decodable slices',async t=>{
+  const home=isolated(t);
+  const buffer=Buffer.alloc(315_011,0xa7);
+  const {config,fileName}=saveWallpaperBuffer({buffer,mime:'video/mp4',name:'loop.mp4'},home);
+  assert.ok(activeMediaKey(config,home).startsWith(fileName+':'));
+  const context={window:{}};
+  await transferWallpaper({evaluate:source=>vm.runInNewContext(source,context)},config,home);
+  const chunks=context.window.__codexPrismIncomingMedia;
+  assert.ok(chunks.length>1);
+  assert.deepEqual(Buffer.concat(chunks.map(c=>Buffer.from(c,'base64'))),buffer);
 });
 
 test('compiled renderer exits without side effects for unsupported windows', () => {

@@ -155,6 +155,17 @@ svg { flex:none; }
 .scene-tile .icon-button svg { width:13px; }
 .scene-tile .icon-button[aria-pressed=true] svg { color:#ff9cae; fill:currentColor; }
 .scene-tile .checked { position:absolute; top:7px; left:7px; }
+.featured-video { grid-column:1 / -1; }
+.featured-video .preview { aspect-ratio:2.95; }
+.featured-video .scene-name {
+  font-size:13px; font-weight:600; padding:33px 88px 8px 11px;
+  background:linear-gradient(transparent,#06081cdb);
+}
+.scene-video-label {
+  position:absolute; right:10px; bottom:10px; display:flex; align-items:center; gap:4px;
+  color:white; font-size:11px; line-height:1.5; font-variant-numeric:tabular-nums;
+}
+.scene-video-label svg { fill:currentColor; }
 .upload,.chip { justify-content:center; font-weight:500; border-radius:9px; font-size:12px; background:var(--recessed); padding:7px 10px; box-shadow:inset 0 0 0 1px var(--hairline-strong); }
 .upload { background:var(--group-bg); padding:10px; }
 .upload:hover,.chip[aria-pressed=true] { color:var(--accent); background:var(--accent-soft); }

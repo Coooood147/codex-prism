@@ -24,13 +24,13 @@ import {
   getPaths,
   readConfig,
   readPreviews,
-  resolveWallpaperFilePath,
   saveWallpaperBuffer,
   updateConfigPatch,
   writeConfig,
   writeRuntimeState,
 } from '../config/store.mjs';
 import { discoverActiveCodexEndpoint, probeCodexPackage } from '../platform/codex-env.mjs';
+import { activeMediaKey, selectWallpaperFile, transferWallpaper } from './wallpaper-media.mjs';
 import { compileRuntimeBundle } from '../runtime/bundle-compiler.mjs';
 
 const POLL_MS = 2500;
@@ -81,18 +81,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     return crypto.createHash('sha256').update(JSON.stringify(cfg)).digest('hex').slice(0, 12);
   }
 
-  function currentMediaKey(cfg) {
-    const file = cfg?.wallpaper?.file;
-    if (!file) return '';
-    const full = resolveWallpaperFilePath(file, homeDir);
-    if (!full || !fs.existsSync(full)) return '';
-    try {
-      const st = fs.statSync(full);
-      return `${file}:${st.size}:${Math.trunc(st.mtimeMs)}`;
-    } catch {
-      return '';
-    }
-  }
+  const currentMediaKey = cfg => activeMediaKey(cfg, homeDir);
 
   // Serialize the chunk stream per window. Initial sync, a gallery click and a
   // poll can otherwise interleave chunks in the same renderer buffer.
@@ -113,19 +102,9 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     const { session } = entry;
     const rev = computeConfigRev(cfg);
     const mKey = currentMediaKey(cfg);
-    const needMedia = Boolean(forceMedia || (mKey && entry.pushedMediaKey !== mKey) || (!mKey && entry.pushedMediaKey));
+    const needMedia = forceMedia || entry.pushedMediaKey !== mKey;
 
-    if (needMedia && mKey) {
-      const fullPath = resolveWallpaperFilePath(cfg.wallpaper.file, homeDir);
-      if (fullPath && fs.existsSync(fullPath)) {
-        const b64 = fs.readFileSync(fullPath).toString('base64');
-        await session.evaluate('window.__codexPrismIncomingMedia = []; true;');
-        for (let off = 0; off < b64.length; off += CHUNK_CHARS) {
-          const piece = b64.slice(off, off + CHUNK_CHARS);
-          await session.evaluate(`window.__codexPrismIncomingMedia.push(${JSON.stringify(piece)}); true;`);
-        }
-      }
-    }
+    if (needMedia && mKey) await transferWallpaper(session, cfg, homeDir);
 
     const libraryKey = cfg.wallpaper.library.map(x => x.file).join('|');
     const payloadCfg = { ...cfg, _revision: rev };
@@ -172,9 +151,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       if (patch.wallpaper && typeof patch.wallpaper !== 'object') return;
       if (patch.wallpaper) {
         const { wallpaper } = readConfig(homeDir);
-        const selected = wallpaper.library.find(x => x.file === patch.wallpaper.file);
-        for (const field of ['library', 'file', 'mime', 'kind', 'name']) delete patch.wallpaper[field];
-        if (selected) Object.assign(patch.wallpaper, selected);
+        selectWallpaperFile(wallpaper, patch.wallpaper);
       }
       const nextCfg = updateConfigPatch(patch, homeDir);
       configRev = computeConfigRev(nextCfg);
@@ -196,7 +173,8 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     if (type === 'wallpaperClear') {
       const nextCfg = clearWallpaper(homeDir, msg.file);
       configRev = computeConfigRev(nextCfg);
-      broadcastState(nextCfg, { forceMedia: true }).catch(() => {});
+      // Deleting an unrelated import only changes the gallery, not the playing video.
+      broadcastState(nextCfg).catch(() => {});
       return;
     }
     if (type === 'wallpaperStart') {
@@ -367,7 +345,8 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
                 entry.bundleVersion = bundleVersion;
                 await pushStateToSession(entry, cfg, true);
               } else if (nextCfgRev !== configRev || entry.pushedRevision !== nextCfgRev || entry.pushedMediaKey !== currentMediaKey(cfg)) {
-                await pushStateToSession(entry, cfg, entry.pushedMediaKey !== currentMediaKey(cfg));
+                // Recheck the media key in deliver after any in-flight video finishes.
+                await pushStateToSession(entry, cfg);
               }
             } catch (err) {
               appendLog(`Session refresh warning (${page.id}): ${err?.message || err}`, homeDir);

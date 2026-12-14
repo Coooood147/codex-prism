@@ -3,6 +3,7 @@
  * any replacement factories or listeners are created. */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { SPECTRUM, readSpectrumAsset, spectrumPoster } from '../config/spectrum.mjs';
 import { readSupportCode, supportImages } from './support-codes.mjs';
 import { createDefaultConfig, normalizeConfig, SCENES, HABITATS, MAX_LIBRARY } from '../config/schema.mjs';
 
@@ -32,7 +33,11 @@ export function compileRuntimeBundle(initialConfig = createDefaultConfig()) {
   [...scripts, ...styles, ...dock].forEach(readPart);
   if (!lastTemplate) {
     const support = Object.fromEntries(supportImages.map(asset => [asset.key, readSupportCode(asset)]));
-    const data = JSON.stringify({ scenes: SCENES, habitats: HABITATS, maxLibrary: MAX_LIBRARY, support });
+    // Ship only the poster to idle windows. The daemon sends the MP4 on selection.
+    const jpeg = readSpectrumAsset(spectrumPoster);
+    const videoPreview = jpeg ? 'data:image/jpeg;base64,' + jpeg.toString('base64') : '';
+    const data = JSON.stringify({ scenes: SCENES, habitats: HABITATS, maxLibrary: MAX_LIBRARY,
+      support, spectrum: SPECTRUM, videoPreview });
     const body = `(() => {
       'use strict';
       const win = window, doc = document;

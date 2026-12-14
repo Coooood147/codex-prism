@@ -217,6 +217,7 @@ function mountPrismDock() {
   function mediaError(reason) {
     clearTimeout(busyTimer); importing=false; ui.busy=false;render();
     toast(reason==='full' ? text('图库已满，请先移除一项','Gallery full. Remove an item first.') :
+      reason==='spectrum' ? text('极光流光视频缺失或损坏，请更新插件。','Prism Spectrum is missing or corrupt. Update Codex Prism.') :
       reason==='offline' ? text('未连接到 Prism 后台，设置仅在当前窗口生效','Prism offline. Changes are temporary.') :
       text('载入失败，请检查媒体格式和大小','Cannot load media. Check format and size.'));
   }

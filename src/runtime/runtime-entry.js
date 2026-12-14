@@ -117,7 +117,11 @@ function boot() {
         paper.setMediaBlob(blob, mime, config);
       }
       applyAll();
-      dock.synced(includesMedia);
+      const wp = config.wallpaper;
+      if (includesMedia && config.enabled && wp.enabled && !wp.scene &&
+          wp.file === catalogs.spectrum.file && !paper.getPreviewUrl(wp.file)) {
+        dock.mediaError('spectrum');
+      } else dock.synced(includesMedia);
       return true;
     };
     win.__codexPrismMediaError = reason => dock.mediaError(reason);

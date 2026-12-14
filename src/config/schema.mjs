@@ -3,6 +3,8 @@
  * Licensed under GPL-3.0-only (Ported from RMvdesi/obsidian-prism for OpenAI Codex Desktop)
  */
 
+import { SPECTRUM } from './spectrum.mjs';
+
 export const LANGUAGES = Object.freeze(['auto', 'zh-CN', 'en']);
 export const DARK_PALETTES = Object.freeze(['obsidian', 'warm', 'host']);
 export const LIGHT_PRESETS = Object.freeze(['crystal', 'alabaster', 'host']);
@@ -143,15 +145,16 @@ export function normalizeConfig(raw) {
     if (!file || ![...ALLOWED_IMAGE_MIMES, ...ALLOWED_VIDEO_MIMES].includes(mime)) return null;
     return { file, name: sanitizeDisplayName(item.name) || file, mime };
   };
-  const active = media(wpSrc);
+  const active = wpSrc.file === SPECTRUM.file ? SPECTRUM : media(wpSrc);
   const unique = new Map();
+  // Only imported files count against MAX_LIBRARY. The built-in video stays in Scenes.
   for (const entry of [active, ...(Array.isArray(wpSrc.library) ? wpSrc.library : [])]) {
     const item = media(entry);
     if (item && !unique.has(item.file)) unique.set(item.file, item);
     if (unique.size === MAX_LIBRARY) break;
   }
   const scene = pickEnum(wpSrc.scene, SCENES, '');
-  const gallery = new Set([...SCENES, ...unique.keys()]);
+  const gallery = new Set([...SCENES, SPECTRUM.file, ...unique.keys()]);
   const subset = (keys, allowed) => [...new Set(Array.isArray(keys) ? keys.filter(k => allowed.has(k)) : [])];
 
   return {

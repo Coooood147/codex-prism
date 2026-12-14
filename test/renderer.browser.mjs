@@ -5,6 +5,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
+import { SPECTRUM } from '../src/config/spectrum.mjs';
+import { transferWallpaper } from '../src/daemon/wallpaper-media.mjs';
 import { normalizeConfig } from '../src/config/schema.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright-core');
@@ -102,6 +104,62 @@ test('System shows local support codes only on request and leaves starring to Gi
   await page.keyboard.press('Alt+Shift+p');
   assert.equal(await open.getAttribute('aria-expanded'),'false');
   assert.equal(await code.getAttribute('src'),null);
+  assert.deepEqual(requests,[]);
+});
+
+test('Prism Spectrum goes from an offline poster to the actual looping MP4 and back to a landscape',async t=>{
+  const page=await fixture(t,{language:'zh-CN',dockWidth:380});
+  page.setDefaultTimeout(8000);
+  const requests=[];
+  page.on('request',request=>{if (/^https?:/.test(request.url())) requests.push(request.url());});
+  await page.evaluate(()=>{
+    window.patches=[];
+    window.__codexPrismHostCall=raw=>window.patches.push(JSON.parse(raw).patch);
+  });
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=wallpaper]').click();
+  const tile=page.getByRole('button',{name:'极光流光',exact:true});
+  assert.equal(await page.locator('.scene-tile').count(),7);
+  assert.equal(await page.locator('.scene-tile').first().locator('.preview').getAttribute('aria-label'),'极光流光');
+  assert.equal(await page.locator('video').count(),0);
+  await tile.locator('img').evaluate(img=>img.decode());
+  await page.getByRole('button',{name:'收藏 极光流光'}).click();
+  await page.getByRole('button',{name:'收藏',exact:true}).click();
+  await tile.click();
+  const patches=await page.evaluate(()=>window.patches);
+  assert.deepEqual(patches[0].wallpaper.favorites,[SPECTRUM.file]);
+  assert.deepEqual(patches[1].wallpaper.recent,[SPECTRUM.file]);
+  assert.equal(patches[1].wallpaper.file,SPECTRUM.file);
+  const cfg=normalizeConfig({language:'zh-CN',dockWidth:380,mascot:{enabled:false},
+    wallpaper:{...patches[0].wallpaper,...patches[1].wallpaper}});
+  const poster=page.locator('img.cp-wp-media');
+  await poster.evaluate(img=>img.decode());
+  assert.equal(await poster.evaluate(img=>img.naturalWidth),640);
+  // Exercise the daemon's actual local chunk transport in this isolated page.
+  await transferWallpaper({evaluate:expression=>page.evaluate(expression)},cfg);
+  await page.evaluate(settings=>window.__codexPrismApplyHostState(settings,true),cfg);
+  const video=page.locator('video.cp-wp-media');
+  await page.waitForFunction(()=>document.querySelector('video.cp-wp-media')?.currentTime>0);
+  assert.deepEqual(await video.evaluate(v=>[v.videoWidth,v.videoHeight,v.duration,v.loop,v.muted,v.paused,
+    v.src.startsWith('blob:'),window.__codexPrismIncomingMedia===undefined]),[1920,1080,12,true,true,false,true,true]);
+  await page.waitForSelector('html[data-codex-prism-tint="1"]');
+  const hide=hidden=>page.evaluate(value=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },hidden);
+  await hide(true);
+  assert.equal(await video.evaluate(v=>v.paused),true);
+  await hide(false);
+  await page.waitForFunction(()=>!document.querySelector('video.cp-wp-media').paused);
+  await page.getByRole('button',{name:'最近',exact:true}).click();
+  assert.equal(await tile.getAttribute('aria-pressed'),'true');
+  await page.getByRole('button',{name:'本地',exact:true}).click();
+  assert.equal(await tile.count(),0);
+  await page.getByRole('button',{name:'精选',exact:true}).click();
+  await page.getByRole('button',{name:'极光湾',exact:true}).click();
+  await poster.evaluate(img=>img.decode());
+  assert.equal(await poster.getAttribute('data-source'),'aurora');
+  assert.equal(await video.count(),0);
   assert.deepEqual(requests,[]);
 });
 

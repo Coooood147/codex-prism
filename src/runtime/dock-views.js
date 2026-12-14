@@ -151,22 +151,28 @@ function wallpaperView(ui) {
     text('雾岚','Haze'),text('暖沙','Dunes'),text('碧湖','Lagoon'),
   ];
   const items = [
+    {key:catalogs.spectrum.file,name:text('极光流光','Prism Spectrum'),media:catalogs.spectrum,featured:true},
     ...catalogs.scenes.map((key,i)=>({key,name:names[i],scene:true})),
     ...wp.library.map(m=>({key:m.file,name:m.name,media:m})),
   ];
   const filters = [['all',text('精选','Scenes')],['local',text('本地','Local')],['favorites',text('收藏','Saved')],['recent',text('最近','Recent')]];
   const tabs = segments(text('图库','Gallery'),filters,ui.filter,v=>{ui.filter=v;ui.refresh();},'wide');
-  const list = ui.filter==='all' ? items.filter(x=>x.scene) : ui.filter==='local' ? items.filter(x=>x.media)
+  const list = ui.filter==='all' ? items.filter(x=>x.scene || x.featured) : ui.filter==='local' ? items.filter(x=>x.media && !x.featured)
     : wp[ui.filter].map(key=>items.find(x=>x.key===key)).filter(Boolean);
   const tiles = el('div','scene-grid');
-  for (const {key,scene,name,media} of list) {
+  for (const {key,scene,name,media,featured} of list) {
     const selected = key === active && wp.enabled;
     const fav = wp.favorites.includes(key);
-    const thumb = scene ? sceneImage(key) : thumbs[key] || ( !media.mime.startsWith('video/') && paper.getPreviewUrl(key));
-    const tile = el('div','scene-tile');
+    const thumb = featured ? catalogs.videoPreview : scene ? sceneImage(key)
+      : thumbs[key] || (!media.mime.startsWith('video/') && paper.getPreviewUrl(key));
+    const tile = el('div',featured ? 'scene-tile featured-video' : 'scene-tile');
     const apply = () => {
       const recent = [key,...wp.recent.filter(x=>x!==key)].slice(0,12);
-      if (!scene && key!==wp.file) ui.loading();
+      if (featured && selected && !paper.getPreviewUrl(key)) {
+        if (!ui.busy && sendHost({type:'requestSync'})) ui.loading();
+        return;
+      }
+      if (media && !paper.getPreviewUrl(key)) ui.loading();
       patchConfig({enabled:true,wallpaper:{enabled:true,scene:scene?key:'',recent,
         ...(media && {...media,kind:media.mime.startsWith('video/')?'video':'image'})}});
     };
@@ -174,11 +180,15 @@ function wallpaperView(ui) {
     if (thumb) {preview.src=thumb; preview.alt='';}
     const pick = pressed(button('preview',name,apply,preview,
       el('span','scene-name',name),selected && el('span','checked',icon('check',13))),selected);
-    pick.title=name;
+    if (featured) {
+      pick.append(el('span','scene-video-label',icon('play',12),text('视频','Video'),' · 0:12'));
+      pick.title=name+' · 1080p60';
+      pick.setAttribute('aria-description',text('演示同款视频壁纸，12 秒循环','Video wallpaper from the demo, 12-second loop'));
+    } else pick.title=name;
     const like = pressed(action('heart',(fav?text('取消收藏 ','Unsave '):text('收藏 ','Save '))+name,
       ()=> update({favorites:fav?wp.favorites.filter(f=>f!==key):[key,...wp.favorites]})),fav);
     tile.append(pick,like);
-    if (media && ui.filter==='local') tile.append(action('close',text('移除 ','Remove ')+name,()=>
+    if (media && !featured && ui.filter==='local') tile.append(action('close',text('移除 ','Remove ')+name,()=>
       ui.ask(text('从图库移除这张壁纸？','Remove from library?'),text('移除','Remove'),()=>sendHost({type:'wallpaperClear',file:key}))));
     tiles.append(tile);
   }
