@@ -1271,7 +1271,8 @@ const mascotRig = (function (G) {
 
     let tickIdx = 0;
     let disposed = false;
-    let parked = false;
+    // Unlike parking, idle rest retains the last rendered frame and backing stores.
+    let parked = false, resting = false, restTimer = 0;
     let vramReclaimed = false;
     const isHostDetached = () => !!(hostEl?.isConnected === false);
     const isVramSleepState = () => Boolean(disposed || parked || isDocHidden() || isHostSleeping() || isHostDetached());
@@ -3131,7 +3132,7 @@ const mascotRig = (function (G) {
       renderAllFrames(now);
     };
 
-    const canTheater = () => !disposed && !dozing && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping() && !isWindowBlurred() && !isPpOpen();
+    const canTheater = () => !disposed && !resting && !dozing && !parked && !isHostDetached() && !isDocHidden() && !isHostSleeping() && !isWindowBlurred() && !isPpOpen();
     const pickNextTheater = () => {
       if (disposed || isHostDetached() || parked) { theaterTimer = 0; return; }
       if (!stageBusy() && !reducedMotion && canTheater()) {
@@ -3725,7 +3726,7 @@ const mascotRig = (function (G) {
     const faceToward = (from, to) => (!from || !to || to.x >= from.x ? 'right' : 'left');
 
     const isQS = (now = nowMs()) => dozing && !stageBusy() && !hasDozeTransition(now) && dAt > 0 && now - dAt >= qMs;
-    const isHbPaused = (now = nowMs()) => isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && !inTrans()) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
+    const isHbPaused = (now = nowMs()) => (resting && !inTrans() && !hasDozeTransition(now)) || isHostDetached() || parked || isDocHidden() || isHostSleeping() || isPpOpen() || (isWindowBlurred() && !inTrans()) || (reducedMotion && !inTrans()) || (isQS(now) && !inTrans());
     const onHeartbeat = () => {
       if (disposed) return;
       const now = nowMs();
@@ -4438,6 +4439,21 @@ const mascotRig = (function (G) {
         };
       },
       getDebugState() { const snap = this.getLayoutSnapshot(); return { ...snap, habitat: { ...snap.habitat, preview: habitatPreview } }; },
+      rest(on) {
+        if (disposed || resting === on) return;
+        resting = on;
+        clearTimeout(restTimer);
+        if (!on && !isWindowBlurred()) { markActivity(); return; }
+        syncHeartbeat();
+        // ecoTick normally starts the sleeping pose. Retain its deadline even
+        // when the recurring heartbeat is stopped, without clearing the canvas.
+        if (on && !dozing && !reducedMotion && options.sleepOnIdle !== false) {
+          const delay = (isLateNight() ? DOZE_AFTER_NIGHT_MS : DOZE_AFTER_MS) - (nowMs() - lastActivityAt);
+          restTimer = setTimeout(() => {
+            if (resting && !disposed && !stageBusy() && !inTrans() && canDrawNow()) startDoze(false);
+          }, max(0, delay));
+        }
+      },
       park(on = true) { if (!disposed) { parked = !!on; syncVis(); } },
       resume() { if (!disposed) { parked = false; syncHeartbeat(); if (canDrawNow()) renderAllFrames(); } },
       syncPowerState: syncPwr, getHopBridge: getHopApi,
@@ -4455,7 +4471,7 @@ const mascotRig = (function (G) {
         currentTickMs = 0;
         for (const id of [dragRafId, typeRaf, resizeRaf]) if (id && cAF) try { cAF(id); } catch {}
         dragRafId = typeRaf = resizeRaf = 0; dragRafPending = false;
-        clearTimeout(pauseTimer); clearTimeout(theaterTimer);
+        clearTimeout(restTimer); clearTimeout(pauseTimer); clearTimeout(theaterTimer);
         pendingTimers.forEach((t) => clearTimeout(t)); pendingTimers.clear();
         try { reducedMq?.removeEventListener?.('change', onReducedChange) ?? reducedMq?.removeListener?.(onReducedChange); } catch {}
         pairCooldowns.clear();

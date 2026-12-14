@@ -60,9 +60,9 @@ $cliPath = '${cliPath.replace(/'/g, "''")}'
 `;
 }
 
-function buildVbsRunner(commandLine) {
+export function buildVbsRunner(commandLine) {
   const escaped = commandLine.replace(/"/g, '""');
-  return `' Codex Prism silent launcher (zero console window)\nSet shell = CreateObject("WScript.Shell")\nshell.Run "${escaped}", 0, False\n`;
+  return Buffer.from(`\uFEFF' Codex Prism silent launcher (zero console window)\nSet shell = CreateObject("WScript.Shell")\nshell.Run "${escaped}", 0, False\n`, 'utf16le');
 }
 
 function buildOfficialFallbackCmd(appId) {
@@ -78,7 +78,7 @@ export function installEntrypoints(homeDir = os.homedir()) {
 
   const nodeExe = process.execPath;
   const launchPs1 = path.join(paths.root, 'LaunchCodexPrism.ps1');
-  atomicWriteFileSync(launchPs1, buildLaunchPs1Content(nodeExe, BIN_CLI));
+  atomicWriteFileSync(launchPs1, '\uFEFF'+buildLaunchPs1Content(nodeExe, BIN_CLI));
 
   const psExe = path.join(
     process.env.SystemRoot || 'C:\\Windows',
@@ -188,6 +188,7 @@ export function uninstallEntrypoints({ purge = false } = {}, homeDir = os.homedi
     paths.pidFile,
     paths.stopFlagFile,
     paths.logFile,
+    path.join(paths.root,'ui-update.json'),
   ];
   for (const f of runtimeFiles) {
     if (fs.existsSync(f)) {

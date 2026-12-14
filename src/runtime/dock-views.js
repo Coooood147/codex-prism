@@ -96,7 +96,50 @@ const tabInfo = () => [
   ['appearance',text('外观','Look')],['wallpaper',text('壁纸','Gallery')],
   ['motion',text('动效','Motion')],['mascot',text('伙伴','Pets')],['system',text('系统','System')],
 ];
-function appearanceView() {
+function nativeExportCard(ui) {
+  const label=text('原生主题导出','Native theme export');
+  const group=card(heading(label,toggle(label,config.nativeExport,v=>patchConfig({nativeExport:v}))));
+  if (!config.nativeExport) return group;
+  const dark=mode()==='dark';
+  const variant=dark?text('深色','Dark'):text('浅色','Light');
+  const sample=el('span','cp-export-palette',el('i'),el('i'),el('i'),variant);
+  const manual=el('textarea','cp-export-code');
+  manual.readOnly=manual.hidden=true;
+  manual.setAttribute('aria-label',text('主题导入码','Theme import code'));
+  manual.spellcheck=false;
+  const title=text('复制原生主题','Copy native theme');
+  const copy=button('chip primary',title,async()=>{
+    let host;
+    if (palette()==='host') {
+      const style=getComputedStyle(de);
+      const ctx=doc.createElement('canvas').getContext('2d');
+      const hex=key=>{
+        const raw=style.getPropertyValue('--codex-base-'+key).trim();
+        if (!ctx || !CSS.supports('color',raw)) return null;
+        ctx.fillStyle=raw;
+        return ctx.fillStyle;
+      };
+      host=[mode(),hex('surface'),hex('ink'),hex('accent')];
+    }
+    const code=nativeTheme({skin:palette(),accent:config.accent,tint:colors.colors?.[1],host,
+      uiFont:config.uiFont,codeFont:config.codeFont});
+    if (!code) {ui.toast(text('请选择一套 Prism 配色后重试','Choose a Prism palette first'));return;}
+    try {
+      await navigator.clipboard.writeText(code);
+      manual.hidden=true;
+      ui.toast(text('已复制。请到设置 → 外观 → ','Copied. Import under Settings → Appearance → ')+variant);
+    } catch {
+      manual.value=code;
+      manual.hidden=false;
+      manual.focus(); manual.select();
+      ui.toast(text('按 Ctrl+C 复制已选中的主题码','Press Ctrl+C to copy the selected theme'));
+    }
+  },icon('copy',15),title);
+  group.append(el('div','cp-export-line',sample,copy),
+    note(text('在设置 → 外观中导入对应主题。仅包含配色和字体，关闭 Prism 后也能用。','Import into the matching theme in Settings → Appearance. Colors and fonts work without Prism.')),manual);
+  return group;
+}
+function appearanceView(ui) {
   const themes = el('div','theme-grid');
   const auto = config.themeMode === 'auto';
   const native = palette() === 'host';
@@ -139,6 +182,7 @@ function appearanceView() {
       line(corner,segments(corner,[['sharp',text('利落','Crisp')],['balanced',text('均衡','Balanced')],['soft',text('圆润','Soft')]],config.cornerStyle,v=>patchConfig({cornerStyle:v})))),
     card(line(glow,toggle(glow,config.ambientGlow,v=>patchConfig({ambientGlow:v}))),slider(text('光效强度','Intensity'),'intensity',100),
       line(text('字符波纹','Ripples'),segments('ripples',[['off',text('关闭','Off')],['home',text('首页','Home')],['all',text('全部','All')]],config.ripple,v=>patchConfig({ripple:v})))),
+    nativeExportCard(ui),
     line(nativeLabel,toggle(nativeLabel,native,on=>patchConfig(on ? {themeMode:'auto',darkPalette:'host',lightPreset:'host'} : {darkPalette:'obsidian',lightPreset:'crystal'}))),
   ];
 }
@@ -207,7 +251,8 @@ function wallpaperView(ui) {
       ...[['dim',text('底色遮罩','Tint'),90],['blur',text('景深模糊','Blur'),24],['panelAlpha',text('面板浓度','Panels'),100],['bubbleAlpha',text('气泡浓度','Bubbles'),100],['convOverlay',text('对话蒙版','Chat mask'),85]].map(([key,label,max])=>slider(label,key,max,'wallpaper',key==='blur'?'px':'%'))),
     card(line(fit,segments(fit,[['cover',text('铺满','Cover')],['contain',text('完整','Contain')]],wp.fit,v=>update({fit:v}))),
       segments(pos,[['left','←'],['top','↑'],['center',text('居中','Center')],['bottom','↓'],['right','→']],wp.position,v=>update({position:v}),'wide'),
-      line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v})))),
+      line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v}))),
+      config.blurSaver && !wp.pauseOnBlur && note(text('「动效」里的失焦自动节能也会暂停视频。','Save power on blur in Motion also pauses video.'))),
   ];
 }
 function motionView(ui) {
@@ -259,6 +304,12 @@ function motionView(ui) {
       option('highRefresh',text('高刷新率适配','High refresh rate'),text('边光和玻璃跟随屏幕节奏，背景以较低频率刷新。','Sync pointer lighting to the display and draw backgrounds less often.')),
       option('longChat',text('长对话优化','Long conversations'),text('从第 24 轮起，跳过远处消息的装饰效果。','After 24 turns, keep effects near the viewport and latest turn.')),
       option('deepSleep',text('后台深度休眠','Deep sleep'),text('窗口隐藏时释放特效画布并暂停视频壁纸。','Release effects and pause video when the window is hidden.'))),
+    card(heading(text('智能节能','Smart power saving'),icon('motion',16)),
+      option('onDemand',text('按需渲染','Render on demand'),text('静置后让装饰和闲置桌宠定格，交互或任务开始时唤醒。','Rest idle effects and pets until the next interaction or task.')),
+      option('smartVideo',text('智能视频降帧','Adaptive video rate'),text('阅读时极光流光降至 30 帧，交互恢复 60 帧。高帧率导入视频仅限制显示帧率。','Spectrum decodes at 30 fps while reading and 60 fps on activity. Fast imports limit presentation only.')),
+      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('浏览对话时停在当前视频帧，松手后接着播放。','Hold the current video frame while scrolling through a conversation.')),
+      option('blurSaver',text('失焦自动节能','Save power on blur'),text('窗口失去焦点时暂停壁纸和装饰，保留画面与任务状态。','Pause wallpaper and decorations when unfocused. Keep the current frame and task status.')),
+      option('inputPriority',text('输入优先','Prioritize typing'),text('输入和选词期间暂停视频，延后玻璃重绘，保留光标和输入法。','Hold video and defer lens updates while typing or composing.'))),
     card(heading(text('性能','Performance')),
       line(light,toggle(light,config.performanceMode,v=>patchConfig({performanceMode:v}))),
       note(text('保留主题、光标和伙伴。使用静态光晕，暂停折射、动态边光和字符波纹。','Keep the theme, caret and pets. Use static lighting and pause refraction, moving rims and ripples.')),
@@ -391,6 +442,51 @@ function supportCard(ui) {
   group.append(panel);
   return group;
 }
+function updateCard(ui) {
+  const {phase,current,previous,available,bytes}=ui.update;
+  const busy=['checking','fetching','applying'].includes(phase);
+  const size=Math.ceil(bytes/1024)+' KB';
+  const messages={
+    idle:['手动检查 GitHub 正式版，确认后更新界面。','Manually check stable releases on GitHub. Confirm before updating.'],
+    checking:['正在检查 GitHub 正式版…','Checking GitHub for releases…'],
+    current:['正在使用最新正式版。','You’re up to date.'],
+    available:['发现 v'+available+' · '+size+'，安装前将验证发布签名。','v'+available+' available · '+size+'. The signature will be verified.'],
+    fetching:['正在下载并验证签名…','Downloading and verifying the signature…'],
+    applying:['正在切换并检查所有窗口…','Switching and checking all windows…'],
+    installed:['已更新所有窗口，设置和图库已保留。','All windows updated. Settings and gallery preserved.'],
+    rolledBack:['已恢复上一版界面。','Previous interface restored.'],
+    unpublished:['暂未找到正式发布的版本。','No published release found.'],
+    incompatible:['这个版本需要完整安装包。请查看项目发布说明。','This release needs a full install. See the project releases.'],
+    network:['无法连接 GitHub，请稍后重试。','GitHub is unavailable. Try again later.'],
+    rate:['GitHub 暂时限制了请求，请稍后重试。','GitHub request limit reached. Try again later.'],
+    download:['下载失败，当前版本已保留。','Download failed. Your version is unchanged.'],
+    rejected:['更新包未通过校验，已拒绝安装。','Update verification failed. Nothing was installed.'],
+    expired:['版本信息已过期，请重新检查。','The offer expired. Check again.'],
+    interrupted:['更新未完成，已保留原版本。','Update interrupted. Previous version retained.'],
+    recovery:['已启用恢复保护，请检查本地安装。','Recovery mode. Check the local installation.'],
+    offline:['守护进程未响应，请检查 Prism 是否运行。','No response from the Prism service.'],
+  };
+  const detail=note(text(...(messages[phase]||messages.idle)));
+  detail.setAttribute('role','status');
+  const check=button('chip',text('检查更新','Check for updates'),ev=>ui.requestUpdate(ev,'check'),icon('reload',14),text('检查更新','Check for updates'));
+  check.disabled=busy;
+  const actions=el('div','wrap update-actions',check);
+  function confirm(action,version,title,question){
+    const b=button('chip'+(action==='install'?' primary':''),title,ev=>{
+      if(ev.isTrusted) ui.ask(question,title,event=>ui.requestUpdate(event,action,version,current));
+    });
+    actions.append(b);
+  }
+  if(phase==='available')confirm('install',available,text('更新到 v','Install v')+available,
+    text('从 GitHub 下载并在所有窗口运行 v'+available+' 的界面代码？保留当前设置，可回退一次。','Download v'+available+' from GitHub and run its UI code in all windows? Settings stay in place. One rollback is available.'));
+  if(previous && !busy)confirm('rollback',previous,text('回退到 v','Restore v')+previous,
+    text('离线恢复到 v'+previous+'？当前更新将被移除。','Restore v'+previous+' offline? The current update will be removed.'));
+  const badge=el('span','update-version',el('i'),'v'+current);
+  const group=card(heading(text('界面热更新','Live UI updates'),badge),detail,actions);
+  group.classList.add('update-card');
+  group.dataset.phase=phase;
+  return group;
+}
 function systemView(ui) {
   const title=text('启用 Codex Prism','Enable Codex Prism');
   const lang=text('界面语言','Language');
@@ -398,6 +494,7 @@ function systemView(ui) {
     card(line(title,toggle(title,config.enabled,v=>patchConfig({enabled:v}))),
       line(lang,segments(lang,[['auto',text('自动','Auto')],['zh-CN','中文'],['en','EN']],config.language,v=>patchConfig({language:v}))),
       line(text('面板宽度','Dock width'),button('chip',config.dockWidth+' px',()=>patchConfig({dockWidth:424}),config.dockWidth+' px',icon('reload',13)))),
+    updateCard(ui),
     supportCard(ui),
     card(heading(text('显示页签','Visible tabs')),...tabInfo().slice(0,-1).map(([id,label])=>line(label,toggle(label,!config.hiddenTabs.includes(id),v=>ui.hide(id,!v)))),
       note(text('右键点击右侧页签也可以隐藏。','Right-click a tab to hide it.'))),

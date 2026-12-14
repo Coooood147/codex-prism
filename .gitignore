@@ -10,3 +10,8 @@ dist/
 wallpapers/
 local-config.json
 state.json
+
+*.pem
+*.key
+*.p12
+*.pfx

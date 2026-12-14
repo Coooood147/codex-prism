@@ -8,17 +8,38 @@ function mountConversation() {
   let pointer = null, lastPointer = 0, skyKey = '';
   let holdUntil = 0, idleTimer = 0, scrolled = false, pickerOpen = false;
   let pendingScan = false, rimDirty = true, needsPaint = false, sleeping = false;
-  const paused = () => pickerOpen || !!idleTimer;
+  let away = false, typing = false, composing = false, typeTimer = 0;
+  const paused = () => pickerOpen || !!idleTimer || away || typing;
+  function focusBudget() {
+    const next = config.enabled && config.blurSaver && (doc.hidden || !doc.hasFocus());
+    if (next === away) return;
+    away = next;
+    setAttr(de,'data-codex-prism-win-blur',away?'1':null);
+    if (away) {
+      cancelAnimationFrame(frameId); frameId=wakeUntil=0;
+      rim?.cancelPendingRaf();
+    } else if (!sleeping) resume();
+  }
   const host = doc.getElementById('root');
+  let resting=false;
+  const readingClock=mountReadingClock(reading=>{
+    paper.reading(reading);
+    resting=reading && config.onDemand;
+    mascot.rest(resting);
+    if (resting && !streaming) {
+      rim?.cancelPendingRaf();
+      if (last) {cancelAnimationFrame(frameId); frameId=wakeUntil=0;}
+    }
+  });
   const pacer=createFramePacer();
-  const glass = mountLiquidGlass(pacer);
+  const glass = mountLiquidGlass(pacer,()=>typing);
   const feedback=mountTaskFeedback();
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
     rimDirty=true;
     if(!paused())syncRim();
   });
-  const controls = mountComposerControls(open => { pickerOpen = open; if(open) hold(180); else resume(); });
+  const controls = mountComposerControls(open => { pickerOpen = open; hold(180); });
   const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
   const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
@@ -121,10 +142,12 @@ function mountConversation() {
     if (frameId && !last) needsPaint=true;
     cancelAnimationFrame(frameId); frameId=0; wakeUntil=0;
     rim?.cancelPendingRaf();
+    glass.suspend();
     idleTimer=setTimeout(resume,ms);
   }
   function endScroll(){
     composer?.removeAttribute('data-cp-scrolling');
+    if(scrolled) paper.scrolling(false);
     scrolled=false;
   }
   function resume() {
@@ -137,26 +160,28 @@ function mountConversation() {
       // A scroll changes pointer hit boxes. Only real DOM or size changes need a shell scan.
       rim?.invalidateGeometry();
     }
-    if(pickerOpen) return;
+    if(pickerOpen || away || typing) return;
     if(pendingScan) scheduleScan();
     else if(rimDirty) syncRim();
     if(needsPaint) wake();
   }
   function scroll(ev) {
     const node=ev.target;
-    if(!composer || !pane || !config.enabled || config.performanceMode || composer.contains(node) ||
+    if(!composer || !pane || !config.enabled || (config.performanceMode && !config.freezeOnScroll) || composer.contains(node) ||
         (node!==doc && !pane.contains(node) && !node.contains?.(pane))) return;
     if(!scrolled) {
       scrolled=true;
+      paper.scrolling(true);
+      readingClock.touch();
       composer.setAttribute('data-cp-scrolling','');
     }
     hold(145);
   }
   function wake(duration = 0) {
     if (!layer || doc.hidden || disposed || config.performanceMode) return;
-    if (paused()) {needsPaint=true;return;}
+    if (paused() && !(away && !last)) {needsPaint=true;return;}
     needsPaint=false;
-    if (moving() && doc.hasFocus()) wakeUntil = Math.max(wakeUntil, performance.now() + duration);
+    if (moving() && doc.hasFocus() && (!resting || streaming)) wakeUntil = Math.max(wakeUntil, performance.now() + duration);
     if (!frameId) frameId = requestAnimationFrame(draw);
   }
   function draw(now) {
@@ -195,7 +220,13 @@ function mountConversation() {
   function onPointer(ev) {
     if (!moving() || !pane || !config.enabled || paused() || config.performanceMode || doc.hidden) return;
     const press = ev.type === 'pointerdown';
-    if (!press) { rim?.onPointerMove(ev); glass.move(ev); }
+    // A portal can sit directly over the editor. Skip backdrop hit testing
+    // and painting while traversing its trigger, slider or menu items.
+    if (!press) {
+      if (ev.target.closest?.(menuTarget)) return;
+      rim?.onPointerMove(ev);
+      glass.move(ev);
+    }
     if (!pane.contains(ev.target) || ev.target.closest('button,input,textarea,[role="button"],[contenteditable="true"],a')) return;
     if (press && home) mascot.notify('ripple', { x: ev.clientX - composer.getBoundingClientRect().left });
     if (!glyphs) return;
@@ -213,7 +244,7 @@ function mountConversation() {
     if (disposed || sleeping) return;
     const candidates = config.enabled ? [...host.querySelectorAll(composerSel)] : [];
     const visible = candidates.filter(el => {
-      if (el.closest('[data-app-shell-active-page="false"],[role="dialog"],[aria-hidden="true"]')) return false;
+      if (el.closest('[role="dialog"]') || inactiveSurface(el)) return false;
       const r = el.getBoundingClientRect();
       return r.width > 90 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && el.querySelector('.ProseMirror,[contenteditable="true"],textarea');
     });
@@ -221,7 +252,7 @@ function mountConversation() {
     const main = next?.closest('[data-app-shell-main-surface],main') || next?.closest('[data-app-shell-main-pane]');
     const same = next && composer === next;
     pendingScan=false;
-    if (composer !== next) { endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
+    if (composer !== next) { endTyping(); endScroll(); releaseRim(); composer = next; rimDirty=true;pickerOpen=false; }
     if (pane !== main) { releaseSky(); pane = main; }
     const targets = new Set([...candidates, ...(pane ? [pane] : [])]);
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
@@ -232,6 +263,7 @@ function mountConversation() {
     const running=task.busy;
     const finished = same && streaming && !running;
     const start = same && !streaming && running;
+    if (start || finished) readingClock.touch();
     streaming = running;
     focused = !!composer?.contains(doc.activeElement);
     feedback.apply(composer,pane,task);
@@ -295,7 +327,7 @@ function mountConversation() {
   observe();
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
-    if(ev.target.closest?.('[data-selected-reasoning-effort],[data-model-picker-view-toggle]')) { hold(260);return; }
+    if(ev.target.closest?.(menuTarget)) { hold(260);return; }
     onPointer(ev);
     const button = ev.target.closest('button');
     if (motion() === 'ultra' && button && composer?.contains(button)) {
@@ -303,16 +335,42 @@ function mountConversation() {
     }
   }, {passive:true});
   for (const event of ['focusin','focusout']) listen(doc,event,ev => {
+    if (event==='focusin' && ev.target.closest?.(menuSurface)) hold(180);
     if (composer?.contains(ev.target)) focused=event==='focusin';
     else if (ev.target.closest?.(composerSel)) scheduleScan();
   });
-  listen(doc,'input',ev => { if (composer?.contains(ev.target)) hold(180); },{capture:true});
+  function endTyping() {
+    if (!typing) return;
+    clearTimeout(typeTimer); typeTimer=0;
+    composing=typing=false;
+    paper.typing(false);
+    if (!disposed && !sleeping) { glass.flush(); resume(); }
+  }
+  function prioritize(ev) {
+    if (!composer?.contains(ev.target)) return;
+    if (ev.type==='input') hold(180);
+    if (!config.inputPriority || !ev.target.closest?.(editorSel)) return;
+    if (ev.type==='compositionstart') composing=true;
+    if (ev.type==='compositionend') composing=false;
+    if (!typing) {
+      typing=true;
+      paper.typing(true);
+      hold(180);
+    }
+    clearTimeout(typeTimer);
+    if (!composing) typeTimer=setTimeout(endTyping,300);
+  }
+  for (const name of ['beforeinput','input','compositionstart','compositionend'])
+    listen(doc,name,prioritize,{capture:true,passive:true});
+  listen(doc,'focusout',ev=>{ if (typing && composer?.contains(ev.target)) endTyping(); });
+  listen(win,'blur',endTyping);
   listen(doc,'scroll',scroll,{capture:true,passive:true});
   listen(win,'resize',scheduleScan);
-  listen(win,'focus',scheduleScan);
+  listen(win,'blur',focusBudget);
+  listen(win,'focus',()=>{focusBudget();scheduleScan();});
   function release() {
     cancelAnimationFrame(rescanId);rescanId=0;
-    clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
+    endTyping(); clearTimeout(idleTimer);idleTimer=holdUntil=0;endScroll();
     resize.disconnect();observed.clear();observer.disconnect();
     for(const anim of active)anim.cancel();
     if(sleeping && !disposed)feedback.suspend();else feedback.clear();
@@ -321,6 +379,9 @@ function mountConversation() {
     composer=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
   }
   function refresh() {
+    readingClock.apply();
+    if (!config.enabled || !config.inputPriority) endTyping();
+    focusBudget();
     const hidden=config.enabled && config.deepSleep && doc.hidden;
     if(hidden) {
       if(!sleeping){
@@ -333,6 +394,7 @@ function mountConversation() {
     cancelAnimationFrame(rescanId);pacer.reset();rimDirty=true;skyKey='';scan();
   }
   listen(doc,'visibilitychange',()=>{
+    focusBudget();
     if(sleeping || config.deepSleep)refresh();
     else if(doc.hidden){cancelAnimationFrame(frameId);frameId=wakeUntil=0;feedback.suspend();}
     else scheduleScan();
@@ -340,6 +402,6 @@ function mountConversation() {
   return {
     apply:refresh, preview:feedback.preview,
     tintChanged() { rim?.refreshWpSpec(); sky?.invalidate(); glyphs?.invalidate(); wake(280); },
-    destroy:release,
+    destroy(){ readingClock.stop(); release(); },
   };
 }

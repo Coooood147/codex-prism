@@ -10,6 +10,10 @@ export const spectrumVideo = {
   file: 'assets/spectrum/Prism-Spectrum.mp4', size: 18212767,
   sha256: '61d31dab0499f51a05169fd84bb27cba286f0810ab0cd128e5d8ffaeb1178d64',
 };
+export const spectrumReading = {
+  file: 'assets/spectrum/Prism-Spectrum-30.mp4', size: 8203795,
+  sha256: 'f2eaf74f0e34afe1d37d2a88d52cb87ce1cfb29ab0b7f0ba9051e8f655a90f54',
+};
 export const spectrumPoster = {
   file: 'assets/spectrum/preview.jpg', size: 32806,
   sha256: '02b1f457c5e76219c0f106254b3cecd1f839e764537e8b442146746863f172e9',

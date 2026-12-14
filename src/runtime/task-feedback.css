@@ -49,3 +49,7 @@ html:has([role="dialog"][aria-modal="true"]:not([hidden])) #codex-prism-task-isl
 html[data-codex-prism-enabled="1"] #root [data-turn-transcript][data-cp-distant] :is([data-user-message-bubble],.bg-user-message) {
   backdrop-filter:none!important;box-shadow:none!important;
 }
+
+html[data-codex-prism-win-blur="1"] #codex-prism-task-island .cp-status-glyph i {
+  animation-play-state:paused;
+}

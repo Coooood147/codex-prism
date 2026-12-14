@@ -218,7 +218,7 @@ test('repeated daemon polls reuse only a matching runtime and settings snapshot'
 
 test('each rendering and feedback setting survives an independent restart',t=>{
   const home=isolated(t);
-  const keys=['adaptiveFps','longChat','deepSleep','highRefresh','taskFlow','taskIsland','petWorkbench'];
+  const keys=['adaptiveFps','longChat','deepSleep','highRefresh','freezeOnScroll','blurSaver','inputPriority','onDemand','smartVideo','nativeExport','taskFlow','taskIsland','petWorkbench'];
   updateConfigPatch({accent:'amber',mascot:{species:'dragon'},reduceCodexMotion:true},home);
   for (const key of keys) {
     assert.equal(readConfig(home)[key],true);

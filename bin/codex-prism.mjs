@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteFileSync, ensureDataDirs, getPaths, readConfig, readRuntimeState } from '../src/config/store.mjs';
-import { readExistingDaemonPid, runDaemon } from '../src/daemon/daemon.mjs';
+import { getPaths, readConfig, readRuntimeState } from '../src/config/store.mjs';
+import { readExistingDaemonPid, runDaemon, stopDaemonAndWait } from '../src/daemon/daemon.mjs';
 import { discoverActiveCodexEndpoint, probeCodexPackage } from '../src/platform/codex-env.mjs';
 import {
   getScheduledTaskStatus,
@@ -17,32 +17,15 @@ import {
   startDaemonDetached,
   uninstallEntrypoints,
 } from '../src/platform/win-launcher.mjs';
+import { resetUi } from '../src/updates/service.mjs';
 import { probeCodexCompat } from '../src/tools/probe-codex-compat.mjs';
 
 const args = process.argv.slice(2);
 const cmd = args[0] || 'status';
 const flags = new Set(args.slice(1));
 
-async function stopDaemonAndWait(timeoutMs = 6000) {
-  const paths = ensureDataDirs();
-  const pid = readExistingDaemonPid();
-  if (!pid) return { stopped: true, wasRunning: false };
-  atomicWriteFileSync(paths.stopFlagFile, `${Date.now()}\n`);
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (!readExistingDaemonPid()) {
-      return { stopped: true, wasRunning: true, pid };
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch {}
-  return { stopped: !readExistingDaemonPid(), wasRunning: true, pid, forced: true };
-}
-
 async function cmdInstall() {
-  await stopDaemonAndWait(4000);
+  await stopDaemonAndWait();
   const entry = installEntrypoints();
   readConfig(); // ensure config.json exists
   startDaemonDetached();
@@ -53,17 +36,19 @@ async function cmdInstall() {
   for (let i = 0; i < 24; i++) {
     daemonPid = readExistingDaemonPid();
     state = readRuntimeState();
-    if (daemonPid && state && (state.attachedWindows > 0 || state.status === 'waiting-for-codex' || state.status === 'bare-codex-running')) {
+    if (daemonPid && state?.daemonPid===daemonPid && (state.attachedWindows > 0 || state.status === 'waiting-for-codex' || state.status === 'bare-codex-running')) {
       if (state.attachedWindows > 0 || i >= 8) break;
     }
     await new Promise((r) => setTimeout(r, 250));
   }
 
+  const ok=!!daemonPid && state?.daemonPid===daemonPid && ['ready','waiting-for-codex','waiting-for-window','bare-codex-running'].includes(state.status);
+  if(!ok) process.exitCode=1;
   console.log(
     JSON.stringify(
       {
-        ok: true,
         ...entry,
+        ok,
         daemonPid,
         daemonAlive: Boolean(daemonPid),
         state,
@@ -76,7 +61,7 @@ async function cmdInstall() {
 
 async function cmdUninstall() {
   const purge = flags.has('--purge');
-  const stopRes = await stopDaemonAndWait(5000);
+  const stopRes = await stopDaemonAndWait();
   const rmRes = uninstallEntrypoints({ purge });
   console.log(JSON.stringify({ ok: true, stop: stopRes, ...rmRes }, null, 2));
 }
@@ -86,7 +71,7 @@ async function cmdStatus() {
   const daemonPid = readExistingDaemonPid();
   const state = readRuntimeState();
   const cfg = fs.existsSync(paths.configFile) ? readConfig() : null;
-  const endpoint = await discoverActiveCodexEndpoint({ verifyProcessOwner: false });
+  const endpoint = await discoverActiveCodexEndpoint({ verifyProcessOwner: true });
   const task = getScheduledTaskStatus();
   console.log(
     JSON.stringify(
@@ -151,6 +136,13 @@ switch (cmd) {
   case 'daemon':
     await runDaemon();
     break;
+  case 'reset-ui': {
+    const stopped=await stopDaemonAndWait();
+    const reset=resetUi();
+    if(stopped.wasRunning)startDaemonDetached();
+    console.log(JSON.stringify({reset,restartRequested:stopped.wasRunning}));
+    break;
+  }
   case 'stop':
     console.log(JSON.stringify(await stopDaemonAndWait(), null, 2));
     break;
@@ -167,6 +159,6 @@ switch (cmd) {
     break;
   }
   default:
-    console.log('Usage: node bin/codex-prism.mjs <install|uninstall [--purge]|launch|daemon|stop|status|doctor|probe>');
+    console.log('Usage: node bin/codex-prism.mjs <install|uninstall [--purge]|launch|daemon|stop|reset-ui|status|doctor|probe>');
     break;
 }

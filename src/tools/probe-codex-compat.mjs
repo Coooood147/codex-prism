@@ -26,7 +26,7 @@ const OPTIONAL_SELECTORS = Object.freeze({
 export async function probeCodexCompat({ port = null } = {}) {
   let targetPort = port;
   if (!targetPort) {
-    const ep = await discoverActiveCodexEndpoint({ verifyProcessOwner: false });
+    const ep = await discoverActiveCodexEndpoint({ verifyProcessOwner: true });
     if (!ep.reachable) {
       return { ok: false, error: 'codex_cdp_unreachable', message: 'Codex is not running with --remote-debugging-port' };
     }

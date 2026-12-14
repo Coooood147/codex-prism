@@ -5,7 +5,7 @@ function mountPrismDock() {
   host.id = 'codex-prism-dock-host';
   const shadow = host.attachShadow({mode:'open'});
   let open = false, activeTab = 'appearance', previous, titlebar;
-  let importing = false;
+  let importing = false, updateTimer;
   let toastTimer, busyTimer, confirmNode, dragging, lastRender, lastWidth, positionId;
   const views = {appearance:appearanceView,wallpaper:wallpaperView,motion:motionView,mascot:mascotView,system:systemView};
   const opener = button('trigger','Prism Dock',()=>setOpen(!open),mark());
@@ -35,6 +35,7 @@ function mountPrismDock() {
   doc.body.append(host);
   const ui = {
     filter:'all',busy:false,toast,hide,ask,refresh:()=>render(true),
+    update:{phase:'idle',current:UI_VERSION,bytes:0},requestUpdate,
     pick:()=>upload.click(),
     loading() {
       ui.busy=true;
@@ -113,6 +114,22 @@ function mountPrismDock() {
       previous=null;
     }
   }
+  function updateState(state,restore=false) {
+    clearTimeout(updateTimer);
+    ui.update=state;
+    if (['checking','fetching','applying'].includes(state.phase)) {
+      updateTimer=setTimeout(()=>updateState({...state,phase:'offline'}),state.phase==='checking'?15000:90000);
+    }
+    if (restore && !open && !doc.hidden) { activeTab='system';setOpen(true); }
+    else if (activeTab==='system') render(true);
+  }
+  function requestUpdate(event,action,version,current) {
+    if(!(event instanceof MouseEvent) || !event.isTrusted || !panel.contains(event.currentTarget) ||
+       !open || activeTab!=='system' || disposed) return;
+    const phase=action==='check'?'checking':action==='install'?'fetching':'applying';
+    updateState({...ui.update,phase});
+    if(!sendHost({type:'uiUpdate',action,access:updateAccess,version,current}))updateState({...ui.update,phase:'offline'});
+  }
   function toast(message,actionLabel,run) {
     clearTimeout(toastTimer);
     notice.hidden=false;
@@ -128,7 +145,10 @@ function mountPrismDock() {
   function ask(message,yes,run) {
     dismiss();
     const cancel = button('chip',text('取消','Cancel'),()=>{dismiss();panel.focus();});
-    const okay = button('chip primary',yes,()=>{dismiss();run();});
+    const okay = button('chip primary',yes,event=>{
+      if(!(event instanceof MouseEvent) || !event.isTrusted || event.currentTarget!==okay) return;
+      run(event);dismiss();
+    });
     confirmNode=el('div','question',el('div','dock-group',el('strong','',message),el('div','wrap',cancel,okay)));
     confirmNode.setAttribute('role','alertdialog');
     confirmNode.setAttribute('aria-label',message);
@@ -275,7 +295,7 @@ function mountPrismDock() {
   });
   syncPosition();
   return {
-    apply, offline:()=>mediaError('offline'),mediaError,
+    apply, updateState, offline:()=>mediaError('offline'),mediaError,
     synced(media) {
       if (media && ui.busy) {
         clearTimeout(busyTimer);ui.busy=false;
@@ -289,7 +309,7 @@ function mountPrismDock() {
       if (media || activeTab==='wallpaper') render(true);
     },
     destroy() {
-      clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
+      clearTimeout(updateTimer); clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
       observer.disconnect(); titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');
       titlebar?.removeAttribute('data-cp-fixed-title');
       host.remove();

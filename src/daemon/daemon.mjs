@@ -31,10 +31,25 @@ import {
 } from '../config/store.mjs';
 import { discoverActiveCodexEndpoint, probeCodexPackage } from '../platform/codex-env.mjs';
 import { activeMediaKey, selectWallpaperFile, transferWallpaper } from './wallpaper-media.mjs';
-import { compileRuntimeBundle } from '../runtime/bundle-compiler.mjs';
+import { compileRuntimeBundle, UPDATE_ACCESS, UI_INSTANCE } from '../runtime/bundle-compiler.mjs';
+import { createUpdater } from '../updates/service.mjs';
 
 const POLL_MS = 2500;
 const CHUNK_CHARS = 200_000;
+
+// Use one read per poll. Excluded windows can share the main page URL.
+export const WINDOW_STATUS = `(() => {
+  if (location.protocol!=='app:' || location.host!=='-' ||
+      !['/index.html','/detached-window.html'].includes(location.pathname) ||
+      new URLSearchParams(location.search).get('initialRoute')?.startsWith('/avatar-overlay') ||
+      ['extension','avatar','pet'].includes(document.documentElement?.dataset.codexWindowType)) return 'skip';
+  if(document.readyState==='loading' || !document.getElementById('root'))return 'pending';
+  return typeof window[${JSON.stringify(HOST_BINDING_NAME)}]==='function' &&
+    window.__codexPrismInstance===${JSON.stringify(UI_INSTANCE)} &&
+    typeof window.__codexPrismUpdateState==='function' &&
+    typeof window.__codexPrismApplyHostState==='function' &&
+    document.getElementById('codex-prism-dock-host') && window.__codexPrismVersion || '';
+})()`;
 
 function isPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -57,22 +72,48 @@ export function readExistingDaemonPid(homeDir = os.homedir()) {
   }
 }
 
+// A stale PID can belong to another process. Only request cooperative shutdown.
+export async function stopDaemonAndWait(timeoutMs=15000, homeDir=os.homedir()) {
+  const paths=ensureDataDirs(homeDir);
+  const pid=readExistingDaemonPid(homeDir);
+  if(!pid) return {stopped:true,wasRunning:false};
+  atomicWriteFileSync(paths.stopFlagFile,String(Date.now())+'\n');
+  const deadline=Date.now()+timeoutMs;
+  while(Date.now()<deadline){
+    if(!readExistingDaemonPid(homeDir)) return {stopped:true,wasRunning:true,pid};
+    await new Promise(r=>setTimeout(r,200));
+  }
+  throw Error('Prism shutdown timed out. Installation and removal stopped. No process was killed.');
+}
+
 export async function runDaemon({ homeDir = os.homedir() } = {}) {
   const paths = ensureDataDirs(homeDir);
-  if (fs.existsSync(paths.stopFlagFile)) {
-    try { fs.unlinkSync(paths.stopFlagFile); } catch {}
-  }
-
   const existingPid = readExistingDaemonPid(homeDir);
   if (existingPid && existingPid !== process.pid) {
     return { ok: true, alreadyRunning: true, pid: existingPid };
   }
+  if (fs.existsSync(paths.stopFlagFile)) fs.unlinkSync(paths.stopFlagFile);
   atomicWriteFileSync(paths.pidFile, `${process.pid}\n`);
 
   let stopping = false;
   const sessions = new Map(); // targetId -> { session, pushedRevision, pushedMediaKey }
   const uploads = new WeakMap();
-  let lastVerifiedPort = 0;
+  let lastEndpoint = '', lastBundle, lastState = '', stateTime = 0;
+  function report(state) {
+    const value=JSON.stringify(state);
+    if(value===lastState && Date.now()-stateTime<60000)return;
+    writeRuntimeState(state,homeDir);
+    lastState=value;stateTime=Date.now();
+  }
+  function showUpdate(entry,state,restore=false){
+    return entry.session.evaluate('window.__codexPrismUpdateState?.('+JSON.stringify(state)+','+restore+')')
+      .catch(()=>{});
+  }
+  const updater=createUpdater({homeDir,notify(state,restore){
+    for(const entry of sessions.values()) if(entry.ready && !entry.session.closed) {
+      showUpdate(entry,state,entry===restore && !!entry.reopen);
+    }
+  }});
   let lastBareCheckAt = 0;
   let bareCodexRunning = false;
   let configRev = '';
@@ -109,10 +150,11 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     const libraryKey = cfg.wallpaper.library.map(x => x.file).join('|');
     const payloadCfg = { ...cfg, _revision: rev };
     if (forceMedia || entry.libraryKey !== libraryKey) payloadCfg._thumbs = readPreviews(cfg.wallpaper, homeDir);
-    await session.evaluate(
+    const applied=await session.evaluate(
       `window.__codexPrismApplyHostState && window.__codexPrismApplyHostState(${JSON.stringify(payloadCfg)}, ${JSON.stringify(needMedia)})`,
       { awaitPromise: true, timeoutMs: 15000 }
     );
+    if(applied!==true)throw Error('Renderer did not accept Prism state');
     entry.libraryKey = libraryKey;
     entry.pushedRevision = rev;
     entry.pushedMediaKey = mKey;
@@ -120,7 +162,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
 
   async function broadcastState(cfg, { forceMedia = false, skipEntry = null } = {}) {
     for (const entry of sessions.values()) {
-      if (entry === skipEntry || entry.session.closed) continue;
+      if (entry === skipEntry || entry.session.closed || !entry.ready || entry.attaching) continue;
       try {
         await pushStateToSession(entry, cfg, forceMedia);
       } catch (err) {
@@ -137,9 +179,17 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       return;
     }
     const type = String(msg?.type || '');
+    if (!entry.ready || entry.session.closed || stopping) return;
+    if (type==='uiUpdate') {
+      if(!stopping && !entry.attaching && !entry.session.closed && msg.access===UPDATE_ACCESS) {
+        updater.command(entry,msg).catch(()=>{});
+      }
+      return;
+    }
     if (type === 'requestSync') {
       if (entry.attaching) return;
       const cfg = readConfig(homeDir);
+      showUpdate(entry,updater.state());
       pushStateToSession(entry, cfg, true).catch((err) => {
         appendLog(`Initial sync warning: ${err?.message || err}`, homeDir);
       });
@@ -224,6 +274,30 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
   }
 
+  // Serialize UI replacement with wallpaper transfers. A new renderer must
+  // report a usable dock, state bridge and the exact expected build.
+  async function mount(entry,bundle,cfg) {
+    entry.attaching=true;
+    try {
+      await entry.sync;
+      if(stopping || entry.session.closed) throw Error('Window closed');
+      await entry.session.installOnNewDocument(bundle.script);
+      await entry.session.evaluate(bundle.script,{timeoutMs:10000});
+      const live=await entry.session.evaluate(WINDOW_STATUS);
+      if(live!==bundle.version || stopping)throw Error('UI health check failed');
+      await pushStateToSession(entry,cfg,true);
+      if(stopping || entry.session.closed)throw Error('Interrupted');
+      entry.bundleVersion=bundle.version;
+      await showUpdate(entry,updater.state());
+    } finally { entry.attaching=false; }
+  }
+
+  async function activate(entry,ui){
+    const cfg=readConfig(homeDir);
+    const bundle=compileRuntimeBundle(cfg,ui);
+    await mount(entry,bundle,cfg);
+  }
+
   async function cleanupAndExit(reason) {
     if (stopping) return;
     stopping = true;
@@ -266,20 +340,29 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
 
     const cfg = readConfig(homeDir);
     const nextCfgRev = computeConfigRev(cfg);
-    const { version: bundleVersion, script: bundleScript } = compileRuntimeBundle(cfg);
-
-    let endpoint = await discoverActiveCodexEndpoint({ verifyProcessOwner: false });
-    if (endpoint.reachable && endpoint.port !== lastVerifiedPort) {
-      const ownerOk = await discoverActiveCodexEndpoint({ verifyProcessOwner: true });
-      if (!ownerOk.reachable) {
-        endpoint = ownerOk;
-      } else {
-        lastVerifiedPort = ownerOk.port;
+    try {
+      lastBundle = compileRuntimeBundle(cfg,updater.ui);
+    } catch {
+      // Incomplete local upgrade. Leave already mounted windows alone.
+      if(!lastBundle){
+        report({status:'ui-unavailable',daemonPid:process.pid,attachedWindows:0});
+        await new Promise(r=>setTimeout(r,POLL_MS));
+        continue;
       }
     }
-
+    let bundleVersion=lastBundle.version;
+    let endpoint = await discoverActiveCodexEndpoint({verifyProcessOwner:false});
+    if(endpoint.reachable && (endpoint.port+endpoint.wsPath!==lastEndpoint || !sessions.size)) {
+      endpoint = await discoverActiveCodexEndpoint({verifyProcessOwner:true});
+    }
+    const identity=endpoint.reachable?endpoint.port+endpoint.wsPath:'';
+    if(identity!==lastEndpoint) {
+      for (const entry of sessions.values()) entry.session.close();
+      sessions.clear();
+      lastEndpoint=identity;
+    }
     if (!endpoint.reachable) {
-      lastVerifiedPort = 0;
+      if(updater.pending)await updater.apply([],activate);
       for (const entry of sessions.values()) entry.session.close();
       sessions.clear();
 
@@ -294,65 +377,49 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
         }
       }
 
-      writeRuntimeState({
+      report({
         status: bareCodexRunning ? 'bare-codex-running' : 'waiting-for-codex',
         daemonPid: process.pid,
         attachedWindows: 0,
         port: 0,
         bundleVersion,
         bareCodexRunning,
-      }, homeDir);
+      });
     } else {
       bareCodexRunning = false;
       try {
         const pages = await listEligiblePages(endpoint.port);
-        const activeIds = new Set();
-
+        const activeIds = new Set(), ready=[];
+        let complete=true;
         for (const page of pages) {
           activeIds.add(page.id);
-          let entry = sessions.get(page.id);
-          if (!entry || entry.session.closed) {
-            try {
-              const session = new CdpSession(page.webSocketDebuggerUrl, endpoint.port);
+          let entry=sessions.get(page.id);
+          try {
+            if(!entry || entry.session.closed){
+              const session=new CdpSession(page.webSocketDebuggerUrl,endpoint.port);
+              entry={session,attaching:false,ready:false,pushedRevision:'',pushedMediaKey:'',bundleVersion:''};
               await session.connect();
-              entry = { session, attaching: true, pushedRevision: '', pushedMediaKey: '', bundleVersion: '' };
-              session.onBinding((payload) => handleBindingPayload(entry, payload));
-              await session.installOnNewDocument(bundleScript);
-              await session.evaluate(bundleScript, { timeoutMs: 10000 });
-              entry.bundleVersion = bundleVersion;
-              entry.attaching = false;
-              sessions.set(page.id, entry);
-              await pushStateToSession(entry, cfg, true);
-            } catch (err) {
-              entry?.session.close();
-              sessions.delete(page.id);
-              appendLog(`Attach window ${page.id} failed: ${err?.message || err}`, homeDir);
+              session.onBinding(payload=>handleBindingPayload(entry,payload));
+              sessions.set(page.id,entry);
             }
-          } else {
-            try {
-              // A page installation already registers the binding. Check it
-              // alongside the version and reinstall only after a navigation
-              // that dropped the binding or a renderer update.
-              const liveVer = await entry.session.evaluate(
-                `typeof window[${JSON.stringify(HOST_BINDING_NAME)}] === "function" && window.__codexPrismVersion || ""`,
-                { timeoutMs: 3000 }
-              );
-              if (liveVer !== bundleVersion) {
-                entry.attaching = true;
-                await entry.session.installOnNewDocument(bundleScript);
-                await entry.session.evaluate(bundleScript, { timeoutMs: 10000 });
-                entry.attaching = false;
-                entry.bundleVersion = bundleVersion;
-                await pushStateToSession(entry, cfg, true);
-              } else if (nextCfgRev !== configRev || entry.pushedRevision !== nextCfgRev || entry.pushedMediaKey !== currentMediaKey(cfg)) {
-                // Recheck the media key in deliver after any in-flight video finishes.
-                await pushStateToSession(entry, cfg);
-              }
-            } catch (err) {
-              appendLog(`Session refresh warning (${page.id}): ${err?.message || err}`, homeDir);
-              entry.session.close();
-              sessions.delete(page.id);
+            const live=await entry.session.evaluate(WINDOW_STATUS,{timeoutMs:3000});
+            if(live==='skip' || live==='pending'){
+              entry.ready=false;
+              if(live==='pending')complete=false;
+              continue;
             }
+            if(!entry.ready || live!==bundleVersion || entry.bundleVersion!==bundleVersion){
+              await mount(entry,lastBundle,cfg);
+            } else if(nextCfgRev!==configRev || entry.pushedRevision!==nextCfgRev || entry.pushedMediaKey!==currentMediaKey(cfg)){
+              await pushStateToSession(entry,cfg);
+            }
+            entry.ready=true;
+            ready.push(entry);
+          } catch(err){
+            complete=false;
+            entry?.session.close();
+            sessions.delete(page.id);
+            appendLog('UI mount failed: '+(err?.name || 'Error'),homeDir);
           }
         }
 
@@ -363,17 +430,28 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
           }
         }
 
+        if(updater.pending){
+          const entries=complete?ready:[];
+          for(const item of entries) {
+            item.reopen=await item.session.evaluate(`(() => {const h=document.getElementById('codex-prism-dock-host');return h?.dataset.dockOpen==='1' && h.shadowRoot?.querySelector('#prism-panel')?.dataset.activeTab==='system';})()`).catch(()=>false);
+          }
+          await updater.apply(entries,activate);
+          lastBundle=compileRuntimeBundle(readConfig(homeDir),updater.ui);
+          bundleVersion=lastBundle.version;
+        }
         configRev = nextCfgRev;
-        writeRuntimeState({
-          status: sessions.size > 0 ? 'ready' : 'waiting-for-window',
+        report({
+          status: ready.length ? 'ready' : complete ? 'waiting-for-window' : 'ui-unavailable',
           daemonPid: process.pid,
-          attachedWindows: sessions.size,
+          attachedWindows: ready.length,
           port: endpoint.port,
           packageFamily: endpoint.packageFamily,
           bundleVersion,
           bareCodexRunning: false,
-        }, homeDir);
+          uiVersion:updater.state().current,
+        });
       } catch (err) {
+        if(updater.pending)await updater.apply([],activate);
         appendLog(`Target poll error: ${err?.message || err}`, homeDir);
       }
     }

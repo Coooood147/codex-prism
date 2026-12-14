@@ -31,11 +31,11 @@ function lensMap(w,h,radius) {
   return uri;
 }
 
-function mountLiquidGlass(pacer) {
+function mountLiquidGlass(pacer, deferring) {
   const ns='http://www.w3.org/2000/svg', id='codex-prism-lens';
   let box, specular, svg, image, displacement, geometry='', frame=0, pointer=null;
   const maps=new Map();
-  let pending=0;
+  let pending=0, deferred;
   const reduced=win.matchMedia('(prefers-reduced-transparency: reduce)');
   const node=(name,attrs)=>{
     const n=doc.createElementNS(ns,name);
@@ -52,14 +52,18 @@ function mountLiquidGlass(pacer) {
     filter.append(image,displacement); defs.append(filter); svg.append(defs);
     doc.body.append(svg);
   }
-  function resetLight() {
+  function suspend() {
     pointer=null;
     cancelAnimationFrame(frame); frame=0;
+  }
+  function resetLight() {
+    suspend();
     if (!specular) return;
     specular.style.removeProperty('--cp-hot');
   }
   function release(){
     clearTimeout(pending); pending=0;
+    deferred=null;
     resetLight();
     // History navigation may clone the decorated editor before hiding it.
     if (box || svg) {
@@ -76,6 +80,7 @@ function mountLiquidGlass(pacer) {
   function refreshMap(w,h,radius,key){
     pending=0;
     if(!box?.isConnected || geometry!==key || disposed) return;
+    if (deferring() && !maps.has(key)) { deferred=[w,h,radius,key]; return; }
     try {
       if(!svg?.isConnected) build();
       const src=maps.get(key) || lensMap(w,h,radius);
@@ -144,5 +149,9 @@ function mountLiquidGlass(pacer) {
   listen(win,'blur',resetLight);
   listen(doc,'pointerleave',resetLight);
   listen(reduced,'change',()=>effects?.apply());
-  return {apply,move,destroy(){release();maps.clear();}};
+  function flush() {
+    const draft=deferred; deferred=null;
+    if (draft) refreshMap(...draft);
+  }
+  return {apply,move,suspend,flush,destroy(){release();maps.clear();}};
 }

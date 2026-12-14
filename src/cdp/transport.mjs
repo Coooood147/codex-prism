@@ -18,7 +18,7 @@ export const HOST_BINDING_NAME = '__codexPrismHostCall';
 
 export async function listEligiblePages(port) {
   const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
-    signal: AbortSignal.timeout(2500),
+    redirect:'error', signal: AbortSignal.timeout(2500),
   });
   if (!res.ok) return [];
   const targets = await res.json();
@@ -29,7 +29,8 @@ export async function listEligiblePages(port) {
 export class CdpSession {
   constructor(wsUrl, port) {
     const uri = new URL(String(wsUrl || ''));
-    if (uri.protocol !== 'ws:' || uri.hostname !== '127.0.0.1' || Number(uri.port) !== Number(port)) {
+    if (uri.protocol !== 'ws:' || uri.hostname !== '127.0.0.1' || Number(uri.port) !== Number(port) ||
+        uri.username || uri.password || !/^\/devtools\/page\/[a-zA-Z0-9_-]+$/.test(uri.pathname)) {
       throw new Error('Unexpected non-loopback CDP WebSocket URL');
     }
     this.wsUrl = uri.toString();

@@ -378,3 +378,5 @@ html[data-codex-prism-reduce-codex-motion="1"] {
   & #root [data-app-action-timeline-scroll] > :has(> [data-thread-scroll-footer])::before,
   & #root :is([data-app-shell-fade],[data-user-message-bubble],.bg-user-message) {backdrop-filter:none!important;}
 }
+
+#codex-prism-mascot-host[data-cp-resting] * { animation-play-state:paused!important; }

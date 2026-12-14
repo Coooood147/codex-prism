@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import os from 'node:os';
-import { readSpectrumAsset, spectrumPoster, spectrumVideo } from '../config/spectrum.mjs';
+import { readSpectrumAsset, spectrumPoster, spectrumVideo, spectrumReading } from '../config/spectrum.mjs';
 import { readSupportCode, supportImages } from '../runtime/support-codes.mjs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -55,7 +55,7 @@ export function runPrivacyAndLicenseGate({ rootDir = REPO_ROOT } = {}) {
     if (readSupportCode(asset, rootDir)) approved.add(asset.file);
     else errors.push('Missing or modified support image: ' + asset.file);
   }
-  for (const asset of [spectrumPoster, spectrumVideo]) {
+  for (const asset of [spectrumPoster, spectrumVideo, spectrumReading]) {
     if (readSpectrumAsset(asset, rootDir)) approved.add(asset.file);
     else errors.push('Missing or modified wallpaper asset: ' + asset.file);
   }
@@ -74,6 +74,9 @@ export function runPrivacyAndLicenseGate({ rootDir = REPO_ROOT } = {}) {
     }
     if (/C:\\Users\\[A-Za-z0-9._-]+/i.test(content) || /\/Users\/[A-Za-z0-9._-]+/.test(content)) {
       errors.push(`Detected hardcoded user home path in ${rel}`);
+    }
+    if (/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(content) || /\.(pfx|p12|key|pem)$/i.test(rel)) {
+      errors.push('Potential signing secret: ' + rel);
     }
     if (/ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|AIza[A-Za-z0-9_-]{20,}/.test(content)) {
       errors.push(`Detected secret/token pattern in ${rel}`);

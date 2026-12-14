@@ -197,3 +197,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### Prism Spectrum reading rendition
+
+`assets/spectrum/Prism-Spectrum-30.mp4` is a local 30 fps encode of the bundled Prism Spectrum video at the original 1920 × 1080 resolution and 12-second duration. It retains every other source frame with matching one-second keyframe boundaries. FFmpeg and the encoder are not bundled.

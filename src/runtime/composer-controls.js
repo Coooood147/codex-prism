@@ -1,12 +1,15 @@
 /* Codex Prism · GPL-3.0-only · 2026-12-14
  * Keep native editing, removal, slider and model actions. Observe only the
  * visible composer and the tooltip that its context gauge actually describes. */
+const menuTrigger='[aria-haspopup="menu"],[aria-haspopup="listbox"],[data-selected-reasoning-effort],[data-composer-navigation-target="reasoning"]';
+const menuSurface='[data-radix-popper-content-wrapper],[role="menu"],[role="listbox"],[role="tooltip"],[data-model-picker-view]';
+const menuTarget=menuTrigger+','+menuSurface+',[data-model-picker-view-toggle],[data-cp-context]';
 function mountComposerControls(onPicker) {
   let expanded=false;
   let box, meter, tip, strip, frame=0, railDirty=false;
   const traySel='[data-composer-attachments]';
   const tileSel='[class~="group/composer-attachment"],[data-composer-attachment],.composer-attachment-surface';
-  const controls='[data-composer-trailing-controls],[data-selected-reasoning-effort]';
+  const controls='[data-composer-trailing-controls],'+menuTrigger;
   const removeSel=':is(button,[role="button"]):is([aria-label*="移除"],[aria-label*="删除"],[aria-label*="刪除"],[aria-label*="Remove" i],[aria-label*="Delete" i],[title^="移除"],[title^="删除"],[title^="Remove" i],[data-attachment-remove],[data-testid*="remove-attachment"])';
   const marked=new Set();
   const resize=new ResizeObserver(()=>{railDirty=true;schedule();});
@@ -30,8 +33,6 @@ function mountComposerControls(onPicker) {
   }
   function gauge() {
     const model=box.querySelector('[data-selected-reasoning-effort],[data-composer-navigation-target="reasoning"]');
-    const open=model?.getAttribute('aria-expanded')==='true';
-    if (open!==expanded) {expanded=open;onPicker(open);}
     const trigger=model?.parentElement?.querySelector('span[aria-label]:has(svg circle[stroke-dasharray])') ||
       box.querySelector('[aria-label^="上下文用量"],[aria-label^="Context usage" i],[data-context-usage]');
     if (meter!==trigger) {
@@ -43,10 +44,16 @@ function mountComposerControls(onPicker) {
     const usage=percentage ? Math.min(100,Number(percentage[1].replace(',','.'))) : null;
     const band=usage>=92?'high':usage>=80?'near':'normal';
     if (meter) setAttr(meter,'data-cp-context',band);
-    const current=(meter?.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
-      .map(id=>doc.getElementById(id)).find(n=>n?.matches('[role="tooltip"]'));
+    const current=usage==null ? null : (meter.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
+      .map(id=>doc.getElementById(id)).find(n=>n?.matches('[role="tooltip"]:not([hidden])')) || null;
+    // Read expansion from the current box so dismissed or replaced triggers
+    // (including keyboard-opened permissions) cannot leave the optics on hold.
+    // Descriptions may persist after hover. Only expanded menus warrant
+    // a sustained hold. Tooltip changes get the short transition budget.
+    const open=!!box.querySelector(':is('+menuTrigger+')[aria-expanded="true"]');
+    if (open!==expanded || tip!==current) {expanded=open;onPicker(open);}
     if (tip!==current) { unmarkTip(); tip=current; }
-    if (!tip || usage==null) { unmarkTip(); return; }
+    if (!tip) return;
     setAttr(tip,'data-cp-context-panel',band);
     tip.style.setProperty('--cp-usage',usage+'%');
   }

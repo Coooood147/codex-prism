@@ -37,6 +37,7 @@ function mountMascotCompanion() {
     if (!rig || !moving() || !config.mascot.taskReactions) return false;
     clearTimeout(previewTimer);
     preview=phase;
+    rest(idle);
     rig.setState({streaming:phase==='working',streamTier:3,workbench:''});
     notify('activity');
     react(phase,true);
@@ -45,8 +46,18 @@ function mountMascotCompanion() {
       if(!rig) return;
       rig.setState({streaming:!!station || live==='working',workbench:station});
       stage.dataset.task=live;
+      rest(idle);
     },2600);
     return true;
+  }
+  let idle=false;
+  function rest(value) {
+    idle=value;
+    if (!stage || !rig) return;
+    const hold=idle && !preview && live==='idle' && !station;
+    if (stage.hasAttribute('data-cp-resting')===hold) return;
+    setAttr(stage,'data-cp-resting',hold?'':null);
+    rig.rest(hold);
   }
   function apply(composer, task, activity, demo=false) {
     const pet = config.mascot;
@@ -80,6 +91,7 @@ function mountMascotCompanion() {
     };
     if (!rig) rig = mascotRig.mountDualMascotStage(stage, state);
     else rig.setState(state);
+    rest(idle);
     if (!preview && stage.dataset.task!==live) react(live,demo);
     const next = [pet.habitat, mode(), spectrum()].join(',');
     if (habitat !== next) {
@@ -95,7 +107,7 @@ function mountMascotCompanion() {
     const now = performance.now();
     const mark = ev.data?.slice(-1);
     const punctuation = /^[?？!！]$/.test(mark || '');
-    if (now - lastType < 54 && !punctuation) return;
+    if (now - lastType < (config.inputPriority ? 108 : 54) && !punctuation) return;
     lastType = now;
     rig.onUserType(punctuation ? mark : '');
     if (config.mascot.winter && stage.childElementCount < 26) {
@@ -123,7 +135,7 @@ function mountMascotCompanion() {
     if (ev.target.closest?.('[data-model-picker-list] [role="menuitemradio"]:not([aria-checked="true"])')) notify('model-shift');
   }, { capture:true });
   return {
-    apply, notify, avoidDock, previewTask, destroy: release,
+    apply, rest, notify, avoidDock, previewTask, destroy: release,
     light: rim => rig?.setRimLight(rim),
     play(kind) {
       if (!rig) return false;

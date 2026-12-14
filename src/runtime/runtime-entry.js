@@ -73,7 +73,7 @@ function dispose() {
   }
   for (const name of de?.getAttributeNames() || []) if (name.startsWith('data-codex-prism-')) de.removeAttribute(name);
   for (const name of [...(de?.style || [])]) if (name.startsWith('--codex-prism-')) de.style.removeProperty(name);
-  for (const key of ['Version', 'StateRevision', 'Dispose', 'ApplyHostState', 'IncomingMedia', 'MediaError']) {
+  for (const key of ['Version', 'Instance', 'StateRevision', 'Dispose', 'ApplyHostState', 'IncomingMedia', 'MediaError', 'UpdateState']) {
     delete win['__codexPrism' + key];
   }
 }
@@ -111,10 +111,10 @@ function boot() {
         delete win.__codexPrismIncomingMedia;
         const mime = config.wallpaper.mime;
         // Decode each aligned chunk separately to bound peak video memory.
-        const blob = parts?.length && config.wallpaper.file ? new Blob(parts.map(chunk =>
+        const decode = list => list?.length && config.wallpaper.file ? new Blob(list.map(chunk =>
           Uint8Array.fromBase64 ? Uint8Array.fromBase64(chunk) : Uint8Array.from(atob(chunk), c => c.charCodeAt(0))
         ), { type: mime }) : null;
-        paper.setMediaBlob(blob, mime, config);
+        paper.setMediaBlob(decode(parts), mime, config, parts?.index, decode(parts?.low));
       }
       applyAll();
       const wp = config.wallpaper;
@@ -125,7 +125,9 @@ function boot() {
       return true;
     };
     win.__codexPrismMediaError = reason => dock.mediaError(reason);
+    win.__codexPrismUpdateState = dock.updateState;
     applyAll();
+    win.__codexPrismInstance = instance;
     win.__codexPrismVersion = VERSION;
     sendHost({ type: 'requestSync' });
   } catch (error) {

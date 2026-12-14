@@ -14,11 +14,11 @@
     let mediaEl = null;
     let dimEl = null;
     let objectUrl = null;
-    let spectrumBlob = null;
-    let stream = null;
+    let spectrumTracks = null, reading = false;
+    let stream = null, capped = null;
     let currentKind = 'none';
     let currentFile = '';
-    let pauseOnBlur = true;
+    let pauseOnBlur = true, scrolling = false, typing = false;
     let activeEnabled = false;
     let destroyed = false;
 
@@ -28,13 +28,25 @@
       cleanup.push(() => t.removeEventListener(type, fn, opts));
     };
 
+    function syncReading() {
+      const low = reading && config.smartVideo && !doc.hidden && !mediaEl?.paused;
+      stream?.rate(low);
+      if (!low || stream || mediaEl?.tagName !== 'VIDEO') {
+        capped?.dispose(); capped=null;
+      } else capped ||= capImportedVideo(mediaEl);
+    }
+
     function syncVideoPlayback() {
       if (mediaEl?.tagName !== 'VIDEO') return;
-      if (!activeEnabled || (config.deepSleep && doc.hidden) || (pauseOnBlur && (doc.hidden || !doc.hasFocus()))) {
+      const busy = (typing && config.inputPriority) || (scrolling && config.freezeOnScroll);
+      const away = (pauseOnBlur || config.blurSaver) && (doc.hidden || !doc.hasFocus());
+      if (!activeEnabled || busy || away || (config.deepSleep && doc.hidden)) {
         try { mediaEl.pause(); } catch {}
       } else {
+        if (!mediaEl.paused) return syncReading();
         try { Promise.resolve(mediaEl.play()).catch(() => {}); } catch {}
       }
+      syncReading();
     }
 
     listen(doc, 'visibilitychange', syncVideoPlayback);
@@ -60,6 +72,7 @@
     }
 
     function stopStream() {
+      capped?.dispose(); capped=null;
       stream?.dispose();
       stream = null;
     }
@@ -80,7 +93,7 @@
 
     function revokeUrl() {
       stopStream();
-      spectrumBlob = null;
+      spectrumTracks = null;
       if (objectUrl) {
         try { URL.revokeObjectURL(objectUrl); } catch {}
         objectUrl = null;
@@ -141,8 +154,8 @@
           if (spectrum && catalogs.videoPreview) mediaEl.poster = catalogs.videoPreview;
           else mediaEl.removeAttribute('poster');
         }
-        if (wantTag === 'VIDEO' && spectrumBlob) {
-          stream = spectrumStream(mediaEl, spectrumBlob, () => {
+        if (wantTag === 'VIDEO' && spectrumTracks) {
+          stream = spectrumStream(mediaEl, spectrumTracks, () => {
             stopStream();
             mediaEl.src = objectUrl;
             applyAll(false);
@@ -153,7 +166,7 @@
       syncVideoPlayback();
     }
 
-    function setMediaBlob(blob, mime, cfg) {
+    function setMediaBlob(blob, mime, cfg, index, low) {
       if (destroyed) return;
       revokeUrl();
       currentFile = cfg.wallpaper.file;
@@ -170,7 +183,9 @@
         apply(cfg);
         return;
       }
-      if (currentFile === catalogs.spectrum.file) spectrumBlob = blob;
+      if (currentFile === catalogs.spectrum.file && index?.[0]) {
+        spectrumTracks = [{data:blob, cuts:index[0]}, low && {data:low, cuts:index[1]}];
+      }
       objectUrl = URL.createObjectURL(blob);
       apply(cfg);
     }
@@ -287,6 +302,9 @@
     return {
       apply,
       setMediaBlob,
+      reading(value) { reading=value; syncReading(); },
+      typing(value) { typing = value; if (!disposed) syncVideoPlayback(); },
+      scrolling(value) { scrolling = value; if (!disposed && config.freezeOnScroll) syncVideoPlayback(); },
       get media(){return activeEnabled ? mediaEl : null;},
       getPreviewUrl,
       getKind,

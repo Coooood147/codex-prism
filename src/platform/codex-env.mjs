@@ -94,7 +94,7 @@ export function readPortFileDetails(portFile) {
     if (!st.isFile() || st.size > 4096) return null;
     const lines = fs.readFileSync(portFile, 'utf8').trim().split(/\r?\n/);
     if (lines.length < 2) return null;
-    const port = Number.parseInt(lines[0], 10);
+    const port = /^\d{1,5}$/.test(lines[0]) ? Number(lines[0]) : 0;
     const wsPath = String(lines[1] || '').trim();
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !wsPath.startsWith('/devtools/browser/')) {
       return null;
@@ -108,14 +108,14 @@ export function readPortFileDetails(portFile) {
 export async function verifyLoopbackEndpoint(port, expectedWsPath, { verifyProcessOwner = false } = {}) {
   try {
     const res = await fetch(`http://127.0.0.1:${port}/json/version`, {
-      signal: AbortSignal.timeout(1500),
+      redirect:'error', signal: AbortSignal.timeout(1500),
     });
     if (!res.ok) return false;
     const info = await res.json();
     const wsUrl = new URL(String(info?.webSocketDebuggerUrl || ''));
     if (
       wsUrl.protocol !== 'ws:' ||
-      wsUrl.hostname !== '127.0.0.1' ||
+      wsUrl.hostname !== '127.0.0.1' || wsUrl.username || wsUrl.password ||
       Number(wsUrl.port) !== port ||
       (expectedWsPath && wsUrl.pathname !== expectedWsPath)
     ) {

@@ -67,11 +67,11 @@ function mountTaskSignals(rescan) {
   function read(composer,pane,cachedLast) {
     if (owner!==composer) {reset();owner=composer;}
     if (!owner || !pane) return {busy:false,phase:'idle'};
-    const busy=!!owner.querySelector(taskApproval) || (!cancelled && tracking?.isConnected && has(tracking,taskApproval) && !has(tracking,[taskStop,taskError,taskDone].join(','))) || !![...owner.querySelectorAll(stopControl)].find(b=>b.offsetWidth && !b.closest('[hidden],[aria-hidden="true"]'));
+    const busy=!!owner.querySelector(taskApproval) || (!cancelled && tracking?.isConnected && has(tracking,taskApproval) && !has(tracking,[taskStop,taskError,taskDone].join(','))) || !![...owner.querySelectorAll(stopControl)].find(b=>b.offsetWidth && !inactiveSurface(b));
     if (!busy && !wasBusy && !pending) return {busy,phase,...details};
     const scope=owner.closest('[data-app-shell-active-page="true"]') || pane;
     const last=cachedLast || [...scope.querySelectorAll('[data-turn-transcript]')].reverse().find(t=>
-      !t.closest('[data-app-shell-active-page="false"],[aria-hidden="true"],[hidden]'));
+      !inactiveSurface(t));
     if (busy) {
       if (!wasBusy && !pending) {
         reset();
