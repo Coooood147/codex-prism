@@ -61,6 +61,73 @@ html[data-codex-prism-enabled="1"] #root [data-composer-surface-variant] {
     pointer-events:auto!important; opacity:1!important;
   }
 }
+/* Keep the inactive Dot arrow legible on a subdued accent fill. */
+html[data-codex-prism-enabled="1"] #root [data-role="composer"] [data-composer-trailing-controls]
+button:is([type="submit"],[aria-label^="发送"],[aria-label^="發送"],[aria-label^="Send" i],
+  .size-token-button-composer.bg-composer-primary):is(:disabled,[aria-disabled="true"]):not(
+  [data-dictation-button],[data-composer-voice-start],[data-stop-response],[aria-haspopup],
+  [aria-label^="停止"],[aria-label^="中断"],[aria-label^="Stop" i],[aria-label^="Interrupt" i]) {
+  background:color-mix(in srgb,var(--cp-tint) 19%,var(--cp-card))!important;
+  color:color-mix(in srgb,var(--cp-tint) 76%,var(--cp-ink))!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 24%,transparent)!important;
+  opacity:1!important;
+  & svg {color:inherit!important;}
+}
+
+/* The home selectors can be nested or moved below the composer on narrow
+   screens. Paint the outer strip once and keep the native scroll area. */
+html[data-codex-prism-enabled="1"] #root :is([data-responsive-home-utility-bar],[data-composer-utility-rail],
+    [data-composer-placement="home"] [data-composer-utility-bar-scroll-area]) {
+  --composer-navigation-ring-color:var(--cp-tint);
+  --cp-project-text:color-mix(in srgb,var(--cp-ink) 72%,var(--cp-card));
+  --cp-project-icon:color-mix(in srgb,var(--cp-tint) 78%,var(--cp-ink));
+  --color-background-composer-action-bar:transparent;
+  --color-text-tertiary:var(--cp-project-text);
+  background:linear-gradient(108deg,color-mix(in srgb,var(--cp-tint) 11%,transparent),transparent 54%),
+    linear-gradient(175deg,var(--cp-sheen),transparent 64%),var(--cp-panel)!important;
+  border-color:var(--cp-line)!important;
+  --cp-top-radius:calc(var(--cp-radius) * var(--composer-rail-above,1));
+  --cp-bottom-radius:calc(var(--cp-radius) * var(--composer-rail-below,0));
+  border-radius:var(--cp-top-radius) var(--cp-top-radius) var(--cp-bottom-radius) var(--cp-bottom-radius);
+  box-shadow:inset 0 1px var(--cp-sheen),inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 13%,var(--cp-line));
+  &[data-composer-rail-placement="below"] {border-radius:0 0 var(--cp-radius) var(--cp-radius);}
+  & :is([data-responsive-home-utility-bar],[data-composer-utility-rail],[data-composer-utility-bar-scroll-area],
+        [data-composer-rail-item]) {
+    background:transparent!important;box-shadow:none!important;
+  }
+  & :is(button,[role="button"],[class*="ComposerUtilityBarStaticLabel-"]) {
+    color:var(--cp-ink);
+    border-radius:min(10px,calc(var(--cp-radius) * .6));
+    transition:background-color var(--cp-fly) ease,box-shadow var(--cp-fly) ease;
+    & [data-composer-dropdown-foreground]:not([data-composer-dropdown-foreground="warning"]) {
+      --composer-dropdown-label-color:var(--cp-ink);
+      --composer-dropdown-label-value-color:var(--cp-ink);
+    }
+    & :is([data-composer-dropdown-foreground="secondary"],[data-composer-dropdown-foreground="tertiary"]) {
+      --composer-dropdown-label-color:var(--cp-project-text);
+      --composer-dropdown-label-value-color:var(--cp-project-text);
+    }
+    & svg:not([data-composer-dropdown-foreground="warning"] *,[data-composer-dropdown-icon="surface"] *) {
+      color:var(--cp-project-icon)!important;
+    }
+  }
+  & :is(button,[role="button"]):not(:disabled,[aria-disabled="true"]) {
+    &:hover {background-color:color-mix(in srgb,var(--cp-tint) 10%,transparent)!important;}
+    &:is(:hover,:focus-visible,[aria-expanded="true"],[data-state="open"]) {
+      --cp-project-text:var(--cp-ink);
+      --cp-project-icon:var(--cp-tint);
+    }
+    &:is(:focus-visible,[data-composer-navigation-highlight],[aria-expanded="true"],[data-state="open"]) {
+      background-color:var(--cp-select)!important;
+      box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-tint) 42%,transparent);
+    }
+  }
+}
+html[data-codex-prism-enabled="1"][data-codex-prism-reduce-codex-motion="1"] #root :is([data-responsive-home-utility-bar],
+    [data-composer-utility-rail],[data-composer-utility-bar-scroll-area]) :is(button,[role="button"]) {
+  transition-duration:0s!important;
+}
+
 html[data-codex-prism-enabled="1"] :is([data-cp-context],[data-cp-context-panel]) {
   --cp-load:var(--cp-tint);
   &[data-cp-context="near"], &[data-cp-context-panel="near"] { --cp-load:light-dark(#914e0d,#f6bb72); }

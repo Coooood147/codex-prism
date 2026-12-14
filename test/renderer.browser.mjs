@@ -1001,3 +1001,113 @@ test('a new thread can replace the home editor during send and report activity w
   await page.waitForSelector('#codex-prism-task-island[data-phase=error]',{timeout:1800});
   assert.equal(await page.locator('.cp-task-flow').count(),0);
 });
+
+async function homeAndDot(t) {
+  const page=await fixture(t,{language:'zh-CN',darkPalette:'warm',accent:'amber',intensity:0});
+  await page.addStyleTag({content:`
+    .mock-rail {margin-inline:13px;display:flex;background:var(--color-background-composer-action-bar);border-radius:16px 16px 0 0}
+    [data-composer-utility-bar-scroll-area] {display:flex;gap:6px;min-width:0;padding:6px 8px;overflow-x:auto}
+    [data-composer-utility-bar-scroll-area] button {border:none;background:none;display:flex;align-items:center;height:28px;gap:6px;white-space:nowrap;padding:0 8px;font:13px/1.3 system-ui}
+    [data-composer-dropdown-foreground]{--composer-dropdown-label-color:var(--color-text-tertiary);color:var(--composer-dropdown-label-color)}
+    .bg-composer-primary {background:rgb(0,177,255);color:#fff;border:0;width:28px;height:28px}
+    .opacity-50 {opacity:.5}
+  `});
+  await page.evaluate(()=>{
+    const box=document.querySelector('[data-composer-surface-variant]');
+    const wrapper=box.parentElement;
+    wrapper.dataset.composerPlacement='home';
+    wrapper.style.cssText='max-width:736px;margin:100px auto 0';
+    document.querySelector('main').append(wrapper);
+    const stage=document.createElement('div');
+    stage.style.position='relative';wrapper.append(stage);stage.append(box);
+    wrapper.insertAdjacentHTML('afterbegin',`<div class="mock-rail" data-composer-utility-rail data-composer-rail-placement="responsive">
+      <div data-responsive-home-utility-bar><div data-composer-utility-bar-scroll-area>
+        <button id="device" data-composer-navigation-target="environment" aria-haspopup="menu">
+          <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none"><rect x="2" y="3" width="12" height="9" rx="1.5"/><path d="M1 14h14"/></svg>此计算机</button>
+        <button id="project" data-composer-navigation-target="project" aria-expanded="false">
+          <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none"><path d="M1.5 4q0-1.5 1.5-1.5h4l1.5 2H13q1.5 0 1.5 1.5v6q0 1.5-1.5 1.5H3q-1.5 0-1.5-1.5Z M2 6h12"/></svg>
+          <span data-composer-dropdown-foreground="tertiary">选择项目</span></button>
+      </div></div></div>`);
+    const dot=document.createElement('div');
+    dot.className='composer-wrap';
+    dot.innerHTML=`<div data-role="composer"><div data-codex-composer-root><div data-composer-surface-variant="default">
+      <div data-composer-body><div data-composer-trailing-controls>
+        <button id="dot-send" aria-label="发送" class="size-token-button-composer rounded-full bg-composer-primary opacity-50" disabled aria-disabled="true">
+          <svg class="icon-primary-action" width="20" height="20"><path d="M10 16V4M4 10l6-6 6 6" fill="none" stroke="currentColor"/></svg></button>
+        <button id="dictation" data-dictation-button disabled>Mic</button><button id="stop-dot" class="size-token-button-composer rounded-full" aria-label="停止" disabled>■</button>
+      </div></div></div></div></div>`;
+    document.querySelector('main').prepend(dot);
+    document.querySelector('aside').innerHTML='<button id="other-project" aria-label="选择项目">选择项目</button>';
+  });
+  return page;
+}
+
+test('Dot send follows the accent while empty, aria-disabled and ready without enabling other actions',async t=>{
+  const page=await homeAndDot(t);
+  const send=page.locator('#dot-send');
+  const style=()=>send.evaluate(b=>{
+    const s=getComputedStyle(b);
+    return [s.backgroundColor,s.backgroundImage,s.color,s.opacity,b.offsetWidth,b.offsetHeight];
+  });
+  const warm=await style();
+  assert.notEqual(warm[0],'rgb(0, 177, 255)');
+  assert.equal(await send.isDisabled(),true);
+  assert.deepEqual(warm.slice(4),[28,28]);
+  await send.evaluate(b=>{b.disabled=false;b.classList.remove('opacity-50');b.setAttribute('aria-label','Send')});
+  assert.deepEqual(await style(),warm);
+  await send.evaluate(b=>b.removeAttribute('aria-disabled'));
+  const ready=await style();
+  assert.match(ready[1],/linear-gradient/);
+  assert.notDeepEqual(ready,warm);
+  await send.evaluate(b=>b.disabled=true);
+  await hostPatch(page,{themeMode:'light',accent:'iris'});
+  assert.notDeepEqual(await style(),warm);
+  for(const id of ['#dictation','#stop-dot'])assert.equal(await page.locator(id).evaluate(b=>getComputedStyle(b).backgroundImage),'none');
+  await hostPatch(page,{enabled:false});
+  assert.equal((await style())[0],'rgb(0, 177, 255)');
+});
+
+test('new chat utility bar follows palette and focus without changing the native layout',async t=>{
+  const page=await homeAndDot(t);
+  page.setDefaultTimeout(2500);
+  const project=page.locator('#project'),bar=page.locator('.mock-rail');
+  const state=()=>page.evaluate(()=>{
+    const css=s=>getComputedStyle(document.querySelector(s));
+    return {face:css('.mock-rail').backgroundImage,inside:css('[data-responsive-home-utility-bar]').backgroundImage,
+      icon:css('#device svg').color,text:css('#device').color,project:css('#project').backgroundColor};
+  });
+  const start=await state();
+  assert.match(start.face,/gradient/);
+  assert.equal(start.inside,'none');
+  assert.equal(await page.locator('#other-project').evaluate(n=>getComputedStyle(n).backgroundImage),'none');
+  assert.notEqual(start.icon,start.text);
+  const dims=await project.boundingBox();
+  await project.hover();
+  await page.waitForTimeout(260);
+  assert.notEqual((await state()).project,start.project);
+  await page.mouse.move(4,4);
+  await project.evaluate(b=>b.setAttribute('aria-expanded','true'));
+  await page.waitForTimeout(260);
+  assert.notEqual((await state()).project,start.project);
+  assert.deepEqual(await project.boundingBox(),dims);
+  await hostPatch(page,{themeMode:'light',accent:'iris',performanceMode:true});
+  const light=await state();
+  assert.notEqual(light.face,start.face);assert.notEqual(light.icon,start.icon);
+  assert.equal(await bar.evaluate(b=>getComputedStyle(b).backdropFilter),'none');
+  await page.setViewportSize({width:674,height:680});
+  assert.ok(await project.isVisible());
+  await bar.evaluate(b=>b.dataset.composerRailPlacement='below');
+  const width=await bar.evaluate(b=>b.offsetWidth);
+  assert.deepEqual(await bar.evaluate(b=>{
+    const s=getComputedStyle(b);return [s.borderTopLeftRadius,s.borderBottomLeftRadius];
+  }),['0px','18px']);
+  await hostPatch(page,{accent:'follow',wallpaper:{enabled:true,scene:'aurora'}});
+  await page.waitForSelector('[data-codex-prism-tint="1"]');
+  assert.notEqual((await state()).icon,start.icon);
+  await bar.evaluate(b=>b.removeAttribute('data-composer-utility-rail'));
+  assert.match((await state()).inside,/gradient/);
+  await hostPatch(page,{enabled:false});
+  assert.equal((await state()).face,'none');
+  assert.equal((await state()).inside,'none');
+  assert.equal(await bar.evaluate(b=>b.offsetWidth),width);
+});
