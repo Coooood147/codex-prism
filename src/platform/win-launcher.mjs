@@ -65,8 +65,9 @@ if ($launch.ok -eq $true -and $launch.action -ceq 'focused_bare') {
   if ((Get-UICulture).TwoLetterISOLanguageName -eq 'zh') {
     $message = 'Prism 暂时无法连接。如果 Codex 正在启动，请稍候。若仍未恢复，请先完成工作，从系统托盘退出 Codex，再选“重试”以启用本地调试并重开。选“取消”可保持现状。'
   }
+  # 0x1000 keeps the hidden launcher's dialog above normal windows.
   # Retry/Cancel, information icon, Cancel by default. Timeout returns -1.
-  $choice = (New-Object -ComObject WScript.Shell).Popup($message, 120, 'Codex Prism', 325)
+  $choice = (New-Object -ComObject WScript.Shell).Popup($message, 120, 'Codex Prism', 0x1145)
   if ($choice -eq 4) {
     & $nodeExe $cliPath launch | Out-Null
     exit $LASTEXITCODE

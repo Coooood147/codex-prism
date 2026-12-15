@@ -22,7 +22,7 @@ function New-Object($ComObject) {
   $shell = [pscustomobject]@{}
   $shell | Add-Member ScriptMethod Popup {
     param($message, $seconds, $title, $buttons)
-    if (!$message -or $seconds -le 0 -or ($buttons -band 271) -ne 261) { throw 'unsafe dialog defaults' }
+    if (!$message -or $seconds -ne 120 -or ($buttons -band 0x130f) -ne 0x1105) { throw 'unexpected dialog options' }
     [Console]::WriteLine('prompt')
     return ${choice}
   }
