@@ -6,8 +6,12 @@ const taskError = '[data-turn-error]:not([data-turn-error="false"]),[data-respon
 const taskStop = '[data-turn-status="cancelled"],[data-turn-status="canceled"],[data-turn-status="interrupted"],[data-turn-status="stopped"]';
 const taskDone = '[data-final-response="true"],[data-turn-status="completed"]';
 const taskApproval='[data-approval-pending="true"],[data-approval-request]:not([hidden]),[data-approval-prompt]:not([hidden]),[data-turn-status="waiting_for_approval"]';
+// Typing a new draft can replace Stop with Steer or Queue during the same turn.
+const draftControl = 'button:is([aria-label="引导"],[aria-label="引導"],[aria-label="Steer" i],[aria-label="排队"],[aria-label="排隊"],[aria-label="Queue" i])';
+const taskControls = stopControl + ',' + draftControl;
+const taskEnded = [taskStop,taskError,taskDone].join(',');
 const taskDetails=[taskApproval,'[data-turn-summary-slot]','[data-turn-disclosure-button]','[data-tool-kind]','[data-activity-text-slot]','[data-test-status]','[data-changed-file-count]','[data-changed-file]'].join(',');
-const taskMarkers=[stopControl,taskError,taskStop,taskDone,taskDetails,'[data-turn-transcript]','[data-turn-status]'].join(',');
+const taskMarkers=[taskControls,taskError,taskStop,taskDone,taskDetails,'[data-turn-transcript]','[data-turn-status]'].join(',');
 
 // Use only explicit metrics and the host's short activity status. Never infer
 // a test result from command output, a message, or the absence of an error.
@@ -67,15 +71,20 @@ function mountTaskSignals(rescan) {
   function read(composer,pane,cachedLast) {
     if (owner!==composer) {reset();owner=composer;}
     if (!owner || !pane) return {busy:false,phase:'idle'};
-    const busy=!!owner.querySelector(taskApproval) || (!cancelled && tracking?.isConnected && has(tracking,taskApproval) && !has(tracking,[taskStop,taskError,taskDone].join(','))) || !![...owner.querySelectorAll(stopControl)].find(b=>b.offsetWidth && !inactiveSurface(b));
-    if (!busy && !wasBusy && !pending) return {busy,phase,...details};
+    const visibleControl = selector => [...owner.querySelectorAll(selector)].some(b=>b.offsetWidth && !inactiveSurface(b));
+    const running = !!owner.querySelector(taskApproval) || visibleControl(stopControl);
+    if (!running && !wasBusy && !pending) return {busy:false,phase,...details};
     const scope=owner.closest('[data-app-shell-active-page="true"]') || pane;
     const last=cachedLast || [...scope.querySelectorAll('[data-turn-transcript]')].reverse().find(t=>
       !inactiveSurface(t));
+    const tracked = tracking?.isConnected ? tracking : null;
+    const turn = tracked || (last !== initialFinal ? last : null);
+    const busy = running || (!cancelled && !has(turn,taskEnded) &&
+      (has(tracked,taskApproval) || visibleControl(draftControl)));
     if (busy) {
       if (!wasBusy && !pending) {
         reset();
-        if (last && has(last,[taskDone,taskStop,taskError].join(','))) initialFinal=last;
+        if (has(last,taskEnded)) initialFinal=last;
       }
       clearTimeout(settle);
       pending=false;
@@ -90,7 +99,6 @@ function mountTaskSignals(rescan) {
       }else watchActivity(null);
     } else {
       wasBusy=false;
-      const turn=tracking?.isConnected ? tracking : last!==initialFinal ? last : null;
       if(turn && config.taskIsland) details=readTaskDetails(turn,owner,false);
       if (cancelled || has(turn,taskStop)) finish('stopped');
       else if (has(turn,taskError)) finish('error');

@@ -281,9 +281,14 @@ function mountConversation() {
     if (!moving()) for (const anim of active) anim.cancel();
   }
   function scheduleScan() {
-    if (sleeping) return;
-    if (scrolled && composer?.isConnected) {pendingScan=true;return;}
-    if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
+    if (sleeping || rescanId || disposed) return;
+    // Sending a message can auto-scroll. Detect its new Stop control while
+    // ordinary conversation scans are still deferred until scrolling ends.
+    if (scrolled && composer?.isConnected && (streaming || !composer.querySelector(stopControl))) {
+      pendingScan=true;
+      return;
+    }
+    rescanId = requestAnimationFrame(scan);
   }
   const observer = new MutationObserver(changes => {
     if (disposed || !config.enabled) return;
@@ -295,7 +300,7 @@ function mountConversation() {
           dock?.schedulePosition();
         }
         if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
-            (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleScan();
+            (change.target.matches(taskControls) || (streaming && change.target.matches('button'))))) scheduleScan();
         continue;
       }
       if(config.longChat && pane && change.removedNodes.length && !change.target.closest?.('[data-turn-transcript],'+composerSel)) {
@@ -307,7 +312,7 @@ function mountConversation() {
       if(streaming && (change.target.closest?.('[data-activity-text-slot]') ||
         (change.removedNodes.length && [...change.removedNodes].some(n=>n.nodeType===1 && n.matches(taskDetails)))))scheduleScan();
       if (composer && (!composer.isConnected || (composer.contains(change.target) &&
-          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl) || node.querySelector(stopControl)))))) scheduleScan();
+          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(taskControls) || node.querySelector(taskControls)))))) scheduleScan();
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor)) {
