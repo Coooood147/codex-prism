@@ -6,10 +6,11 @@ function mountConversation() {
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0, skyKey = '';
-  let holdUntil = 0, idleTimer = 0, scrolled = false, pickerOpen = false;
+  let holdUntil = 0, idleTimer = 0, scrolled = false, inChat = false, pickerOpen = false;
+  const settle=createScrollSettle(()=>{endScroll();resume();});
   let pendingScan = false, rimDirty = true, needsPaint = false, sleeping = false;
   let away = false, typing = false, composing = false, typeTimer = 0;
-  const paused = () => pickerOpen || !!idleTimer || away || typing;
+  const paused = () => scrolled || pickerOpen || !!idleTimer || away || typing;
   function focusBudget() {
     const next = config.enabled && config.blurSaver && (doc.hidden || !doc.hasFocus());
     if (next === away) return;
@@ -30,9 +31,9 @@ function mountConversation() {
       rim?.cancelPendingRaf();
       if (last) {cancelAnimationFrame(frameId); frameId=wakeUntil=0;}
     }
-  });
+  },()=>scrolled);
   const pacer=createFramePacer();
-  const glass = mountLiquidGlass(pacer,()=>typing);
+  const glass = mountLiquidGlass(pacer,()=>typing || scrolled);
   const feedback=mountTaskFeedback();
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
@@ -136,46 +137,66 @@ function mountConversation() {
 
   // Input must not start a WebGL burst. Only defer decorative work. Native
   // events, IME composition, scroll position and the caret stay synchronous.
-  function hold(ms) {
-    holdUntil=Math.max(holdUntil,performance.now()+ms);
-    if (idleTimer) return;
+  function suspendPaint() {
     if (frameId && !last) needsPaint=true;
     cancelAnimationFrame(frameId); frameId=0; wakeUntil=0;
     rim?.cancelPendingRaf();
     glass.suspend();
+  }
+  function hold(ms) {
+    holdUntil=Math.max(holdUntil,performance.now()+ms);
+    if (idleTimer) return;
+    suspendPaint();
     idleTimer=setTimeout(resume,ms);
   }
   function endScroll(){
-    composer?.removeAttribute('data-cp-scrolling');
-    if(scrolled) paper.scrolling(false);
+    if(!scrolled)return;
+    settle.cancel();
     scrolled=false;
+    if(inChat){
+      inChat=false;
+      composer?.removeAttribute('data-cp-scrolling');
+      rim?.invalidateGeometry();
+    }
+    controls.scrollHold(false);
+    mascot.scrollHold(false);
+    paper.scrolling(false);
+    if(!disposed && !sleeping && !typing)glass.flush();
   }
   function resume() {
     clearTimeout(idleTimer); idleTimer=0;
     if(disposed) return;
     const remaining=holdUntil-performance.now();
     if(remaining>1){idleTimer=setTimeout(resume,remaining);return;}
-    if(scrolled) {
-      endScroll();
-      // A scroll changes pointer hit boxes. Only real DOM or size changes need a shell scan.
-      rim?.invalidateGeometry();
-    }
-    if(pickerOpen || away || typing) return;
+    if(paused()) return;
     if(pendingScan) scheduleScan();
     else if(rimDirty) syncRim();
     if(needsPaint) wake();
   }
-  function scroll(ev) {
-    const node=ev.target;
-    if(!composer || !pane || !config.enabled || (config.performanceMode && !config.freezeOnScroll) || composer.contains(node) ||
-        (node!==doc && !pane.contains(node) && !node.contains?.(pane))) return;
+  function beginScroll(chat){
     if(!scrolled) {
       scrolled=true;
+      suspendPaint();
+      controls.scrollHold(true);
+      mascot.scrollHold(config.adaptiveFps);
       paper.scrolling(true);
-      readingClock.touch();
+    }
+    if(chat && !inChat){
+      inChat=true;
       composer.setAttribute('data-cp-scrolling','');
     }
-    hold(145);
+    settle.extend();
+  }
+  function scroll(ev) {
+    if(!config.enabled || disposed || sleeping || doc.hidden || (config.performanceMode && !config.freezeOnScroll))return;
+    const node=ev.target;
+    if(!node?.nodeType)return;
+    if(ev.type==='wheel' && (ev.ctrlKey || (!ev.deltaX && !ev.deltaY) ||
+        node.closest?.(menuSurface+',[role="dialog"]')))return;
+    if(node.closest?.(sidebarSurface))return beginScroll(false);
+    if(!composer || !pane || composer.contains(node) ||
+       (node!==doc && !pane.contains(node) && !node.contains?.(pane)))return;
+    beginScroll(true);
   }
   function wake(duration = 0) {
     if (!layer || doc.hidden || disposed || config.performanceMode) return;
@@ -217,22 +238,29 @@ function mountConversation() {
     }
     if (!still) wake();
   }
-  let overNav=false;
+  let overNav=false, navY=0, navAt=0;
   function onPointer(ev) {
-    if (!moving() || !pane || !config.enabled || paused() || config.performanceMode || doc.hidden) return;
+    if (!pane || !config.enabled || sleeping || doc.hidden) return;
     const press = ev.type === 'pointerdown';
+    if(!press && ev.target.closest?.(sidebarSurface)){
+      const now=performance.now(), distance=Math.abs(ev.clientY-navY);
+      if(!overNav){
+        rim?.onPointerMove(ev);
+        glass.resetLight();
+        overNav=true;
+      }else if(config.adaptiveFps && !ev.buttons && now-navAt<130 && distance>=24){
+        beginScroll(false);
+      }
+      if(!navAt || now-navAt>=130 || distance>=24){
+        navAt=now;navY=ev.clientY;
+      }
+      return;
+    }
+    overNav=false;navAt=0;
+    if (!moving() || paused() || config.performanceMode) return;
     // A portal can sit directly over the editor. Skip backdrop hit testing
     // and painting while traversing its trigger, slider or menu items.
     if (!press) {
-      if (ev.target.closest?.('[data-sidebar-navigation-root]')) {
-        if (!overNav) {
-          rim?.onPointerMove(ev);
-          glass.resetLight();
-          overNav=true;
-        }
-        return;
-      }
-      overNav=false;
       if (ev.target.closest?.(menuTarget)) return;
       rim?.onPointerMove(ev);
       glass.move(ev);
@@ -300,9 +328,19 @@ function mountConversation() {
     let count = 0;
     for (const change of changes) {
       // Virtualized navigation rows never contain a conversation surface.
-      if (change.target.closest?.('[data-sidebar-navigation-root]')) continue;
+      if (change.target.closest?.(sidebarSurface)) continue;
+      // One reconciliation after a burst of recycled turns. Don't walk each
+      // newly added subtree for markers that cannot be painted mid-scroll.
+      if(scrolled && change.type==='childList' && composer?.isConnected &&
+          change.target.closest?.('[data-app-action-timeline-scroll]') &&
+          !composer.contains(change.target) && !change.target.closest('[data-thread-scroll-footer]')){
+        pendingScan=rimDirty=true;
+        if(config.longChat && !change.target.closest('[data-turn-transcript]'))historyWindow.dirty();
+        continue;
+      }
       if (change.type === 'attributes') {
         if(change.attributeName==='data-app-shell-active-page'){
+          endScroll();
           historyWindow.dirty();
           dock?.schedulePosition();
         }
@@ -343,6 +381,9 @@ function mountConversation() {
   observe();
   listen(doc,'pointermove',onPointer,{passive:true});
   listen(doc,'pointerdown', ev => {
+    if(scrolled && (ev.target.closest?.(sidebarSurface) || composer?.contains(ev.target))){
+      endScroll();resume();
+    }
     if(ev.target.closest?.(menuTarget)) { hold(260);return; }
     onPointer(ev);
     const button = ev.target.closest('button');
@@ -360,7 +401,7 @@ function mountConversation() {
     clearTimeout(typeTimer); typeTimer=0;
     composing=typing=false;
     paper.typing(false);
-    if (!disposed && !sleeping) { glass.flush(); resume(); }
+    if (!disposed && !sleeping && !scrolled) { glass.flush(); resume(); }
   }
   function prioritize(ev) {
     if (!composer?.contains(ev.target)) return;
@@ -380,7 +421,7 @@ function mountConversation() {
     listen(doc,name,prioritize,{capture:true,passive:true});
   listen(doc,'focusout',ev=>{ if (typing && composer?.contains(ev.target)) endTyping(); });
   listen(win,'blur',endTyping);
-  listen(doc,'scroll',scroll,{capture:true,passive:true});
+  for(const type of ['wheel','scroll'])listen(win,type,scroll,{capture:true,passive:true});
   listen(win,'resize',scheduleScan);
   listen(win,'blur',focusBudget);
   listen(win,'focus',()=>{focusBudget();scheduleScan();});

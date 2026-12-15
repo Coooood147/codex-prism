@@ -429,7 +429,7 @@ html[data-codex-prism-reduce-codex-motion="1"] {
   & #root :is([data-app-shell-fade],[data-user-message-bubble],.bg-user-message) {backdrop-filter:none!important;}
 }
 
-#codex-prism-mascot-host[data-cp-resting] * { animation-play-state:paused!important; }
+#codex-prism-mascot-host:is([data-cp-resting],[data-cp-scroll-hold]) * { animation-play-state:paused!important; }
 
 /* Dot may keep an embedded thread mounted inside its main thread. Clear
    only its structural surfaces. Messages, code, sheets and drop targets keep

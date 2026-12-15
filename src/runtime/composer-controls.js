@@ -17,6 +17,10 @@ function mountUsageCapsule(schedule) {
     closeDetails();
     identity.disconnect();
     sample=owner=null;
+    // Never keep another thread's counters visible while layout is deferred.
+    for(const field of [fields?.cache,fields?.speed]){
+      if(field && field.textContent!=='—')field.textContent='—';
+    }
   }
   function owns(ref){
     if(!ref.node.isConnected || ref.node.closest('[data-app-shell-active-page="false"]'))return false;
@@ -153,10 +157,12 @@ function mountUsageCapsule(schedule) {
       // Bursts during reconnect are not meaningful timing samples.
       if(total>prev.total && elapsed>=250)speed=(total-prev.total)*1000/elapsed;
     }
-    identity.disconnect();
+    if(owner?.node!==ref.node){
+      identity.disconnect();
+      identity.observe(ref.node,{attributes:true,attributeFilter:['data-app-action-sidebar-thread-id',
+        'data-app-action-sidebar-thread-selected','data-content-search-turn-key']});
+    }
     owner=ref;
-    identity.observe(ref.node,{attributes:true,attributeFilter:['data-app-action-sidebar-thread-id',
-      'data-app-action-sidebar-thread-selected','data-content-search-turn-key']});
     sample={thread:id,turn:key,session,request,speed,total:config.outputTps?total:null,at};
     schedule();
   }
@@ -273,7 +279,7 @@ function mountUsageCapsule(schedule) {
 
 function mountComposerControls(onPicker) {
   const usageBar=mountUsageCapsule(schedule);
-  let expanded=false;
+  let expanded=false, held=false, pending=false;
   let box, meter, tip, strip, frame=0, railDirty=false;
   const traySel='[data-composer-attachments]';
   const tileSel='[class~="group/composer-attachment"],[data-composer-attachment],.composer-attachment-surface';
@@ -292,7 +298,16 @@ function mountComposerControls(onPicker) {
     }
   });
   function schedule(){
+    if(held){pending=true;return;}
     if(box && !frame && !disposed) frame=requestAnimationFrame(update);
+  }
+  function scrollHold(value){
+    held=value;
+    if(held && frame){
+      cancelAnimationFrame(frame);frame=0;pending=true;
+    }else if(!held && pending){
+      pending=false;schedule();
+    }
   }
   function unmarkTip(){
     tip?.removeAttribute('data-cp-context-panel');
@@ -461,5 +476,5 @@ function mountComposerControls(onPicker) {
     box.addEventListener('focusin',focus);
     update();
   }
-  return {apply,destroy:release};
+  return {apply,scrollHold,destroy:release};
 }

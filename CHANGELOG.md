@@ -1,5 +1,54 @@
 # 更新日志 · Changelog
 
+## [v0.3.1](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.1) · 2026-12-15
+
+**v0.2.0 至 v0.3.0 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.1** 并确认。已经热更新过的用户也可以继续升级，无需手动下载 JSON。
+
+### 侧栏与对话滚动
+
+- **侧栏**　快速划过列表时，暂缓桌宠常规动画，保留悬停和选中高亮、毛玻璃及输入框折射。划过列表不会唤醒静置中的桌宠。
+- **对话**　从滚轮输入开始合并连续滚动。视频壁纸保持当前帧，停稳后继续播放，减少在左栏与正文之间切换时的反复启停。正文滚动时保留输入框底色、透明度与基础模糊。
+- **长对话**　滚动中减少对新加载消息的重复检查，合并用量胶囊的布局计算，停下后显示最新数据。
+
+以上优化沿用原有设置。**动效 → 自适应帧率** 控制快速划过左栏时的保护和滚动时的桌宠动画。**动效 → 智能节能 → 滚动冻结壁纸** 控制视频定格。输入框内部滚动不会单独触发。
+
+### 热更新与回退
+
+先完成正在进行的壁纸导入。确认更新后，Prism 会验证签名、版本和文件清单，再切换主窗口和独立对话窗口。看到界面版本 **v0.3.1** 即完成。设置和壁纸保留，后台仍显示原版本。
+
+可以在同一面板离线回退一次，恢复更新前的界面。若面板无法打开，在原安装目录运行 `npm.cmd run update:reset` 可备份更新缓存并恢复该安装包自带的界面。
+
+### 首次安装或完整升级
+
+首次安装、v0.1.x 及更早版本，或需要新版后台和诊断工具时，请下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.1/Codex-Prism-v0.3.1-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.1/SHA256SUMS.txt)）。适用于 Windows 版 Codex Desktop（MSIX），需要 Node.js 22 或更高版本。
+
+解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　仅在原仓库的 `main` 分支且 `git status --short` 没有输出时使用以下方式。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.3.1
+npm.cmd run stop
+git merge --ff-only v0.3.1
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。请保留新安装目录，不要从旧目录再次卸载。
+
+### English
+
+On v0.2.0 through v0.3.0, press **Alt + Shift + P → System → Live UI updates → Check for updates**, choose **Install v0.3.1** and confirm. The signed UI update includes all performance changes. Settings and wallpapers are preserved. You can restore the previous UI once offline. New installations and versions earlier than v0.2.0 need the Windows ZIP.
+
+Prism now groups rapid sidebar and thread scrolling into one pause for video wallpaper. It defers routine pet animation, repeated message checks and usage layout work while you scroll. Sidebar highlights and base glass blur stay visible. The existing **Adaptive frame rate** and **Freeze while scrolling** switches control this behavior.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.1/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.1/README.md) · [对比 v0.3.0](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.0...v0.3.1)
+
 ## [v0.3.0](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.0) · 2026-12-15
 
 **v0.2.0、v0.2.1、v0.2.2、v0.2.3 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.0** 并确认。已热更新过的用户也可以继续升级，无需手动下载 JSON。

@@ -24,10 +24,12 @@ function mountMascotCompanion() {
   }
   function avoidDock() {
     if (!stage) return 0;
-    const rect = stage.getBoundingClientRect();
-    const covered = Math.min(rect.width - 185,rect.right - (win.innerWidth - config.dockWidth));
-    const offset = de.dataset.codexPrismOpen && !de.dataset.codexPrismDocked ? Math.max(0,Math.ceil(covered)) : 0;
-    stage.style.setProperty('--cp-prop-inset', (offset + 18) + 'px');
+    let offset=0;
+    if(de.dataset.codexPrismOpen && !de.dataset.codexPrismDocked){
+      const rect=stage.getBoundingClientRect();
+      offset=Math.max(0,Math.ceil(Math.min(rect.width-185,rect.right-(win.innerWidth-config.dockWidth))));
+    }
+    if(stage.dataset.obstacle!==String(offset))stage.style.setProperty('--cp-prop-inset', (offset + 18) + 'px');
     if (rig && stage.dataset.obstacle !== String(offset)) {
       stage.dataset.obstacle = String(offset);
       rig.setState({ popoverRightWidth:offset ? offset + 36 : 0 });
@@ -59,7 +61,13 @@ function mountMascotCompanion() {
     },2600);
     return true;
   }
-  let idle=false;
+  let idle=false, scrolling=false;
+  function scrollHold(value){
+    scrolling=value;
+    if(!rig || stage.hasAttribute('data-cp-scroll-hold')===value)return;
+    setAttr(stage,'data-cp-scroll-hold',value?'':null);
+    rig.scrollHold(value);
+  }
   function rest(value) {
     idle=value;
     if (!stage || !rig) return;
@@ -109,7 +117,10 @@ function mountMascotCompanion() {
       reducedMotion: !moving(), winter: pet.winter, rightReserveWidth: 55, popoverRightWidth:avoidDock(),
       leftReserveWidth: 8, sleepOnIdle, streaming: preview ? preview==='working' : !!station || live==='working', streamTier:3, workbench:preview?'':station,
     };
-    if (!rig) rig = mascotRig.mountDualMascotStage(stage, state);
+    if (!rig) {
+      rig = mascotRig.mountDualMascotStage(stage, state);
+      scrollHold(scrolling);
+    }
     else rig.setState(state);
     rest(idle);
     if (!preview && stage.dataset.task!==live) react(live,demo);
@@ -156,7 +167,7 @@ function mountMascotCompanion() {
     if (ev.target.closest?.('[data-model-picker-list] [role="menuitemradio"]:not([aria-checked="true"])')) notify('model-shift');
   }, { capture:true });
   return {
-    apply, rest, notify, avoidDock, previewTask, destroy: release,
+    apply, rest, scrollHold, notify, avoidDock, previewTask, destroy: release,
     light: rim => rig?.setRimLight(rim),
     play(kind) {
       if (!rig) return false;

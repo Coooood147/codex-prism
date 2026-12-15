@@ -19,11 +19,11 @@
 
 ---
 
-## Get v0.3.0
+## Get v0.3.1
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.0/Codex-Prism-v0.3.0-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.0)
+[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.1/Codex-Prism-v0.3.1-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.1)
 
-**On v0.2.0 through v0.2.3**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.0** and confirm. The context capsule, cache comparison and output speed display are all available through this update. Settings and wallpapers are preserved. The same card offers one offline rollback.
+**On v0.2.0 through v0.3.0**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.1** and confirm. The signed UI update includes all sidebar and thread performance changes. Settings and wallpapers are preserved. The same card offers one offline rollback.
 
 **New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
 
@@ -108,7 +108,7 @@ Prism uses current-turn status markers, short activity labels and accessibility 
 
 | Rendering | Behavior |
 | --- | --- |
-| Adaptive frame rate | Sample existing visual frames, back off under sustained load and restore detail gradually as timing stabilizes. |
+| Adaptive frame rate | Reduce decorative work under sustained load. Hold routine pet animation during scrolls and fast sidebar sweeps. Dragging and landing still run. |
 | High refresh rate | Estimate refresh from animation callbacks. Pointer lighting gets priority over larger background surfaces. |
 | Long conversations | From 24 turns onward, limit bubble lighting to nearby turns and the latest one. Skip distant blur and shadows while preserving content, search, selection and scroll layout. |
 | Deep sleep | Hidden or minimized windows release optical canvases, lens maps and pet renderers and pause video. Restore on visibility. Visible but unfocused windows follow the two pause preferences below. |
@@ -119,9 +119,9 @@ Prism uses current-turn status markers, short activity labels and accessibility 
 
 | Switch | Behavior |
 | --- | --- |
-| Render on demand | After about 4.8 seconds without interaction, rest idle pets and decorations in place. Pointer, keyboard or task activity wakes them. |
+| Render on demand | After about 4.8 seconds without interaction, rest idle pets and decorations in place. Moving over the sidebar leaves them at rest. Clicks, typing and task changes can wake them. |
 | Adaptive video rate | Spectrum uses one 1080p player and switches between 30 fps for reading and 60 fps for interaction at one-second fragment boundaries. Playback speed stays constant. |
-| Freeze while scrolling | Hold the current video frame while scrolling through a thread or the sidebar. Scrolling inside the editor alone does not trigger this. |
+| Freeze while scrolling | Hold the current video frame until scrolling settles in the thread or sidebar. With adaptive frame rate enabled, fast sidebar sweeps also hold the frame. Scrolling inside the editor alone does not trigger this. |
 | Save power on blur | Pause video and decorations while the window is unfocused. Task status stays visible. To keep playing on blur, also turn off **Gallery → Pause video on blur**. |
 | Prioritize typing | Hold video and defer new glass maps during input and IME composition. Resume about 300 ms after input stops. |
 
@@ -163,7 +163,7 @@ npm run probe
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.2.3, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
+You can update directly from v0.2.0 through v0.3.0, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.

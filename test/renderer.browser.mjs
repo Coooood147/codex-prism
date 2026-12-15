@@ -1405,6 +1405,137 @@ test('sidebar traversal does not measure pets or light the composer on every poi
   assert.ok(result.wasLit&&!result.lit&&result.scrolled>0,JSON.stringify(result));
 });
 
+test('wheel bursts share one quiet period across navigation and transcript without toggling the lens or video',async t=>{
+  const {page}=await playingPaper(t,{...workSettings,freezeOnScroll:true,onDemand:true});
+  const stats=await page.evaluate(async()=>{
+    const nav=document.querySelector('aside'), rail=document.querySelector('[data-app-action-timeline-scroll]');
+    const video=document.querySelector('video'), box=document.querySelector('[data-composer-surface-variant]');
+    const pet=document.getElementById('codex-prism-mascot-host');
+    nav.setAttribute('data-app-action-sidebar-scroll','');
+    const wheel=(el,ctrlKey=false)=>el.dispatchEvent(new WheelEvent('wheel',{deltaY:70,ctrlKey,bubbles:true,cancelable:true}));
+    const scroll=el=>el.dispatchEvent(new Event('scroll'));
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const events={pause:0,play:0,lens:0,reads:0};
+    for(const type of ['pause','play'])video.addEventListener(type,()=>events[type]++);
+    const observer=new MutationObserver(entries=>events.lens+=entries.length);
+    observer.observe(box,{attributes:true,attributeFilter:['data-cp-scrolling']});
+    wheel(box);wheel(rail,true);
+    const excluded=!video.paused;
+    const native=wheel(nav);
+    const navOnly=video.paused&&!box.hasAttribute('data-cp-scrolling');
+    scroll(nav);
+    const rect=pet.getBoundingClientRect.bind(pet);
+    pet.getBoundingClientRect=()=>{events.reads++;return rect()};
+    for(let i=0;i<3;i++){
+      await wait(195);
+      wheel(rail);scroll(rail);
+      for(let j=0;j<20;j++)rail.dispatchEvent(new PointerEvent('pointermove',{clientX:450,clientY:150,bubbles:true}));
+    }
+    const held=video.paused && box.hasAttribute('data-cp-scrolling') && pet.hasAttribute('data-cp-scroll-hold');
+    await wait(900);
+    observer.disconnect();
+    const resumed=!video.paused && !box.hasAttribute('data-cp-scrolling') && !pet.hasAttribute('data-cp-scroll-hold');
+    return {excluded,native,navOnly,held,resumed,...events};
+  });
+  assert.deepEqual(stats,{excluded:true,native:true,navOnly:true,held:true,resumed:true,pause:1,play:1,lens:2,reads:0});
+});
+
+test('idle companions stay asleep on sidebar traversal and wake on deliberate input',async t=>{
+  const page=await fixture(t,{...workSettings,onDemand:true,smartVideo:false});
+  const stage=page.locator('#codex-prism-mascot-host');
+  await page.waitForSelector('#codex-prism-mascot-host[data-cp-resting]',{state:'attached',timeout:8000});
+  const nav=page.locator('aside');
+  await nav.evaluate(n=>n.setAttribute('data-sidebar-navigation-root',''));
+  await nav.dispatchEvent('pointermove',{clientX:90,clientY:120});
+  assert.equal(await stage.getAttribute('data-cp-resting'),'');
+  await nav.dispatchEvent('pointerdown');
+  assert.equal(await stage.getAttribute('data-cp-resting'),null);
+});
+
+test('scroll bursts defer usage layout and virtualized turn scans and flush the newest values',async t=>{
+  const page=await usageFixture(t);
+  const stats=await page.evaluate(async()=>{
+    const rail=document.querySelector('[data-app-action-timeline-scroll]'),ring=document.querySelector('#ring');
+    const root=document.createElement('article');
+    root.setAttribute('data-turn-transcript','');
+    rail.prepend(root);
+    const frame=()=>new Promise(requestAnimationFrame);
+    await frame();await frame();
+    let reads=0,queries=0;
+    const rect=ring.getBoundingClientRect.bind(ring);
+    ring.getBoundingClientRect=()=>{reads++;return rect()};
+    for(let i=0;i<12;i++){
+      rail.dispatchEvent(new Event('scroll'));
+      const node=document.createElement('div');
+      node.innerHTML='<div data-user-message-bubble>fixture</div>';
+      const find=node.querySelector.bind(node);
+      node.querySelector=s=>{queries++;return find(s)};
+      root.append(node);
+      report({cached:800+i*10});
+      ring.setAttribute('aria-label','Context usage: '+(70+i)+'%');
+      await frame();
+    }
+    return {reads,queries};
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b')?.textContent==='91%');
+  assert.equal(await page.locator('.cp-usage-context b').textContent(),'81%');
+  assert.deepEqual(stats,{reads:0,queries:0});
+});
+
+test('fast sidebar sweeps hold only adaptive effects, respect opt-outs and leave the selected row intact',async t=>{
+  const {page,update}=await playingPaper(t,{...workSettings,adaptiveFps:true,freezeOnScroll:true});
+  const sweep=()=>page.evaluate(()=>{
+    const nav=document.querySelector('aside'),pet=document.getElementById('codex-prism-mascot-host');
+    nav.setAttribute('data-sidebar-navigation-root','');
+    nav.innerHTML='<div class="sidebar-item" data-app-action-sidebar-thread-selected="true"></div><div class="sidebar-item"></div>';
+    const box=document.querySelector('[data-composer-surface-variant]');
+    const blur=()=>getComputedStyle(box).backdropFilter;
+    const before=blur();
+    const move=(row,y)=>row.dispatchEvent(new PointerEvent('pointermove',{clientX:65,clientY:y,bubbles:true,pointerType:'mouse'}));
+    move(nav.firstElementChild,90);
+    move(nav.lastElementChild,148);
+    return [document.querySelector('video').paused,pet.hasAttribute('data-cp-scroll-hold'),before===blur(),
+      nav.firstElementChild.dataset.appActionSidebarThreadSelected];
+  });
+  const settle=()=>page.waitForFunction(()=>!document.querySelector('[data-cp-scroll-hold]')&&!document.querySelector('video').paused);
+  assert.deepEqual(await sweep(),[true,true,true,'true']);
+  await settle();
+  await update({freezeOnScroll:false});
+  assert.deepEqual(await sweep(),[false,true,true,'true']);
+  await settle();
+  await update({freezeOnScroll:true,adaptiveFps:false});
+  assert.deepEqual(await sweep(),[false,false,true,'true']);
+});
+
+test('an overdue scroll timer waits for actual frames, accepts fresh input and cleans up on disposal',async t=>{
+  const page=await scrollFixture(t);
+  const held=await page.evaluate(async()=>{
+    const rail=document.querySelector('[data-app-action-timeline-scroll]');
+    const scroll=()=>rail.dispatchEvent(new Event('scroll'));
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const active=()=>!!document.querySelector('[data-cp-scrolling]');
+    const raf=window.requestAnimationFrame;
+    try{
+      window.requestAnimationFrame=()=>987654;
+      scroll();
+      await wait(335);
+      const stalled=active();
+      scroll();
+      await wait(335);
+      const extended=active();
+      await wait(460);
+      return [stalled,extended,!active()];
+    }finally{window.requestAnimationFrame=raf;}
+  });
+  assert.deepEqual(held,[true,true,true]);
+  await page.evaluate(()=>{
+    document.querySelector('[data-app-action-timeline-scroll]').dispatchEvent(new Event('scroll'));
+    window.__codexPrismDispose();
+  });
+  await page.waitForTimeout(380);
+  assert.equal(await page.locator('[data-cp-scroll-hold],[data-cp-scrolling],#codex-prism-mascot-host').count(),0);
+});
+
 test('navigation scroll freezes only the wallpaper, without disturbing the editor',async t=>{
   const {page,video,update}=await playingPaper(t);
   const nav=page.locator('aside');

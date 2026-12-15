@@ -333,7 +333,7 @@ function motionView(ui) {
     card(heading(text('智能节能','Smart power saving'),icon('motion',16)),
       option('onDemand',text('按需渲染','Render on demand'),text('静置后让装饰和闲置桌宠定格，交互或任务开始时唤醒。','Rest idle effects and pets until the next interaction or task.')),
       option('smartVideo',text('智能视频降帧','Adaptive video rate'),text('阅读时极光流光降至 30 帧，交互恢复 60 帧。高帧率导入视频仅限制显示帧率。','Spectrum decodes at 30 fps while reading and 60 fps on activity. Fast imports limit presentation only.')),
-      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('滚动对话或左侧栏时暂停视频壁纸，停下后继续播放。','Pause video wallpaper while scrolling the thread or sidebar.')),
+      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('滚动时保持视频当前帧，停下后续播。开启自适应帧率时，快速划过左栏也会定格。','Hold video during scrolls and, with adaptive frame rate on, fast sidebar sweeps.')),
       option('blurSaver',text('失焦自动节能','Save power on blur'),text('窗口失去焦点时暂停壁纸和装饰，保留画面与任务状态。','Pause wallpaper and decorations when unfocused. Keep the current frame and task status.')),
       option('inputPriority',text('输入优先','Prioritize typing'),text('输入和选词期间暂停视频，延后玻璃重绘，保留光标和输入法。','Hold video and defer lens updates while typing or composing.'))),
     card(heading(text('性能','Performance')),
