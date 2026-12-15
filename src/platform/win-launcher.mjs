@@ -51,12 +51,27 @@ function runPowerShellInline(scriptText, timeoutMs = 12000) {
   });
 }
 
-function buildLaunchPs1Content(nodeExe, cliPath) {
+export function buildLaunchPs1Content(nodeExe, cliPath) {
   return `param([switch]$NoWait)
 $ErrorActionPreference = 'Stop'
 $nodeExe = '${nodeExe.replace(/'/g, "''")}'
 $cliPath = '${cliPath.replace(/'/g, "''")}'
-& $nodeExe $cliPath launch | Out-Null
+$result = & $nodeExe $cliPath launch | Out-String
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$launch = $result | ConvertFrom-Json
+if ($launch.ok -eq $true -and $launch.action -ceq 'focused_bare') {
+  # Only the interactive Prism shortcut offers a retry. Never wait for a process to exit.
+  $message = 'Prism cannot connect yet. If Codex is starting, give it a moment. If Prism is still missing, finish your work, quit Codex from the system tray, then choose Retry to open it with local debugging. Cancel to keep using Codex as is.'
+  if ((Get-UICulture).TwoLetterISOLanguageName -eq 'zh') {
+    $message = 'Prism 暂时无法连接。如果 Codex 正在启动，请稍候。若仍未恢复，请先完成工作，从系统托盘退出 Codex，再选“重试”以启用本地调试并重开。选“取消”可保持现状。'
+  }
+  # Retry/Cancel, information icon, Cancel by default. Timeout returns -1.
+  $choice = (New-Object -ComObject WScript.Shell).Popup($message, 120, 'Codex Prism', 325)
+  if ($choice -eq 4) {
+    & $nodeExe $cliPath launch | Out-Null
+    exit $LASTEXITCODE
+  }
+}
 `;
 }
 

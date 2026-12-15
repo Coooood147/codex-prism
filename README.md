@@ -163,7 +163,9 @@ npm run probe
 ### Shortcuts & Usage
 - Press **`Alt + Shift + P`** (or click the Prism icon in the title bar) to toggle **Prism Dock**.
 - Launch Codex from Start Menu **`Codex (Prism)`** (or run `npm run launch`) so the local loopback debugging port is enabled on startup.
-- If a Codex Store update relaunches the window without the local port, finish your current work, quit Codex from the tray, and reopen via **`Codex (Prism)`** — the daemon automatically re-attaches without losing any theme config or wallpapers.
+- A Store update can reopen Codex without the local debugging port. If Prism disappears, open **`Codex (Prism)`**. When the shortcut finds Codex running without a verified port (`focused_bare`), it offers **Retry** or **Cancel**. This can also happen during startup or after using the official shortcut.
+- If Codex is starting, wait first. If needed, finish your work, quit Codex from the system tray, then select **Retry**. This runs the normal launcher once; a still-running instance is only focused. **Cancel** (the default) or a two-minute timeout does nothing further. Prism never schedules a restart on exit.
+- The prompt requires a shortcut installed with this version. For older shortcuts, a failed retry, or `npm run launch` (no dialog), fully quit from the tray and reopen via **`Codex (Prism)`** or rerun the command. Check `npm run doctor` if Prism still does not attach.
 
 ### Live UI updates
 
