@@ -4133,7 +4133,13 @@ const mascotRig = (function (G) {
     const clearSbYield = () => { if (!disposed) setSbYield(false); };
     regEvs(doc, [['pointermove', onSbPointer, { passive: true }], ['pointerdown', onSbPointer, { passive: true }], ['pointerleave', clearSbYield, { passive: true }]]);
     regEvs(win, [['blur', clearSbYield, { passive: true }]]);
-    const onVisibilityChange = () => { if (!disposed) { if (isDocHidden()) { setSbYield(false); releaseAllDrags(); } syncVis(); } };
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (isDocHidden()) { setSbYield(false); releaseAllDrags(); }
+      syncHeartbeat();
+      // Visibility may recover before focus on virtual desktop switches.
+      if (!isVramSleepState() && vramReclaimed) renderAllFrames();
+    };
     regEvs(doc, [['visibilitychange', onVisibilityChange]]);
     const mountOntoStack = (riderId, holderId) => {
       const rider = getEnt(riderId), holder = getEnt(holderId);

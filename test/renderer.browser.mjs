@@ -1009,8 +1009,9 @@ test('hidden windows release renderers, restore once and respect the opt-out',as
   const count=()=>page.evaluate(keys=>keys.map(k=>document.querySelectorAll(k).length),list);
   await taskStart(page);await page.waitForSelector('#codex-prism-task-island',{timeout:2000});
   for(let i=0;i<2;i++){
-    await hidden(true);assert.deepEqual(await count(),[0,0,0,0]);
+    await hidden(true);assert.deepEqual(await count(),[0,0,0,1]);
     assert.equal(await page.locator('.cp-prism-rim-cv,.cp-task-flow,#codex-prism-task-island').count(),0);
+    assert.equal(await page.locator('#codex-prism-mascot-host canvas').evaluateAll(items=>items.every(canvas=>canvas.width===0)),true);
     await hidden(false);assert.deepEqual(await count(),[1,1,1,1]);
     assert.equal(await page.locator('#codex-prism-task-island').count(),1);
     assert.equal(await page.locator('.cp-task-flow').count(),0);
@@ -1932,6 +1933,40 @@ test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollba
   await second.getByRole('button',{name:'重置',exact:true}).click();
   assert.deepEqual(await second.evaluate(()=>[window.reset,localStorage.getItem('codex-prism:view-v1')]),[true,null]);
   assert.deepEqual(errors,[]);
+});
+
+test('Desktop visibility preserves the pet stack and habitat',async t=>{
+  const page=await fixture(t,{language:'zh-CN',motionLevel:'smooth',deepSleep:true,
+    mascot:{enabled:true,customTeam:true,lineup:['cat','dragon','whale','clawd'],habitat:'lantern'}});
+  page.setDefaultTimeout(4500);
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=mascot]').click();
+  await page.getByRole('button',{name:'叠叠乐',exact:true}).click();
+  await page.waitForFunction(()=>{
+    const tops=[...document.querySelectorAll('[data-mascot-id]')].map(el=>el.getBoundingClientRect().top);
+    return tops.length===4 && Math.max(...tops)-Math.min(...tops)>10;
+  });
+  const result=await page.evaluate(()=>{
+    const stage=document.querySelector('#codex-prism-mascot-host');
+    const prop=stage.querySelector('.cp-rig-habitat-prop');
+    const before=prop.dataset.habitatMode;
+    Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false});
+    window.dispatchEvent(new Event('blur'));
+    for(const hidden of [true,false]){
+      Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    const current=document.querySelector('#codex-prism-mascot-host');
+    const tops=[...current.querySelectorAll('[data-mascot-id]')].map(el=>el.getBoundingClientRect().top);
+    return {
+      sameMode:prop.dataset.habitatMode===before,
+      sameStage:current===stage,
+      sameProp:current.querySelector('.cp-rig-habitat-prop')===prop,
+      stacked:Math.max(...tops)-Math.min(...tops)>10,
+      painted:[...current.querySelectorAll('[data-mascot-id] canvas')].every(canvas=>canvas.width>0),
+    };
+  });
+  assert.deepEqual(result,{sameMode:true,sameStage:true,sameProp:true,stacked:true,painted:true});
 });
 
 test('Changing the free team order returns stacked actors to their new slots',async t=>{
