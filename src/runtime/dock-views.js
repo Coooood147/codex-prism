@@ -54,11 +54,16 @@ const note = label => el('p','hint',label);
 const line = (label,control) => el('div','setting',el('span','setting-label',label),control);
 const card = (...items) => el('section','dock-group',...items);
 const heading = (label,end) => el('div','section-head',el('h3','',label),end);
-function toggle(label,on,run) {
+function toggle(label,on,run,help='') {
   const b = button('switch',label,()=>run(!on),el('span'));
   b.setAttribute('role','switch');
+  if(help){b.title=help;b.setAttribute('aria-description',help);}
   setAttr(b,'aria-checked',!!on);
   return b;
+}
+function prismSwitch(label) {
+  return toggle(label,config.enabled,v=>patchConfig({enabled:v}),
+    text('总开关。关闭后恢复 Codex 原界面，保留你的 Prism 设置。','Turn off Prism to restore the native interface and keep your preferences.'));
 }
 function segments(label,pairs,current,pick,cls='') {
   const bar = el('div','segments '+cls);
@@ -98,7 +103,8 @@ const tabInfo = () => [
 ];
 function nativeExportCard(ui) {
   const label=text('原生主题导出','Native theme export');
-  const group=card(heading(label,toggle(label,config.nativeExport,v=>patchConfig({nativeExport:v}))));
+  const group=card(heading(label,toggle(label,config.nativeExport,v=>patchConfig({nativeExport:v}),
+    text('显示主题复制工具，方便把当前配色和字体导入 Codex。','Show the tool for copying the current colors and fonts into Codex.'))));
   if (!config.nativeExport) return group;
   const dark=mode()==='dark';
   const variant=dark?text('深色','Dark'):text('浅色','Light');
@@ -140,7 +146,7 @@ function nativeExportCard(ui) {
   return group;
 }
 function appearanceView(ui) {
-  const usageToggle=(key,label)=>line(label,toggle(label,config[key],on=>patchConfig({[key]:on})));
+  const usageToggle=(key,label,help)=>line(label,toggle(label,config[key],on=>patchConfig({[key]:on}),help));
   const themes = el('div','theme-grid');
   const auto = config.themeMode === 'auto';
   const native = palette() === 'host';
@@ -173,8 +179,10 @@ function appearanceView(ui) {
   const dotLabel=text('Dot 背景适配','Dot background');
   const titleLabel=text('沉浸式标题栏','Immersive title bar');
   const surfaces=card(
-    line(dotLabel,toggle(dotLabel,config.dotBackground,v=>patchConfig({dotBackground:v}))),
-    line(titleLabel,toggle(titleLabel,config.immersiveTitle,v=>patchConfig({immersiveTitle:v}))),
+    line(dotLabel,toggle(dotLabel,config.dotBackground,v=>patchConfig({dotBackground:v}),
+      text('让 Dot 小窗口也显示你的 Prism 壁纸。','Show your Prism wallpaper in the Dot window too.'))),
+    line(titleLabel,toggle(titleLabel,config.immersiveTitle,v=>patchConfig({immersiveTitle:v}),
+      text('把壁纸延伸到顶部菜单后方，可选择透明度和模糊效果。','Extend the wallpaper behind the top menu and choose a finish.'))),
     config.immersiveTitle && segments(text('标题栏样式','Title style'),[
       ['clear',text('通透','Clear')],['mist',text('磨砂','Frosted')],['veil',text('沉浸','Focus')]],
       config.titleStyle,v=>patchConfig({titleStyle:v}),'wide bar-styles'),
@@ -185,31 +193,40 @@ function appearanceView(ui) {
       : text('壁纸直接延伸至窗口顶端。','Extends wallpaper to the window edge.')));
   const bubble=text('气泡材质','Message style'), corner=text('圆角','Corners'), glow=text('环境光','Ambient light');
   return [
-    el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()})))),themes),
+    el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()}),
+      text('跟随 Codex 的深色或浅色模式切换配色。','Match the light or dark mode selected in Codex.')))),themes),
     surfaces,
     card(heading(text('对话用量','Conversation usage')),
-      usageToggle('contextCapsule',text('上下文胶囊','Context capsule')),
-      usageToggle('cacheHitRate',text('缓存命中率','Cache hit rate')),
+      usageToggle('contextCapsule',text('上下文胶囊','Context capsule'),text('显示这次对话已使用的上下文比例。','Show how much of the context window this chat has used.')),
+      usageToggle('cacheHitRate',text('缓存命中率','Cache hit rate'),text('显示输入 token 中命中缓存的比例，可选会话累计或本次请求。','Show the share of input tokens served from cache for the session or the latest request.')),
       config.cacheHitRate && segments(text('缓存统计范围','Cache scope'),[
         ['session',text('会话累计','Session')],['request',text('本次请求','Latest request')]],
         config.cacheScope,cacheScope=>patchConfig({cacheScope}),'wide'),
       config.cacheHitRate && note(text('悬停在「缓存」上可对照两项命中率和 token 数。',
         'Hover over Cache to compare both rates and token counts.')),
-      usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS')),
+      usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS'),text('显示两次用量更新之间平均每秒输出的 token 数，包含等待时间。','Show average output tokens per second between reports, including waits.')),
       config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。样本不足时显示 —。',
         'TPS counts output tokens per second between usage reports, including waits. A dash means there is not enough data.'))),
     card(line(el('span','tint-label',autoLabel,tintStrip),
-          toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}))),
+          toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}),
+            text('从壁纸提取强调色。手动选择强调色会关闭自动取色。','Pick an accent from the wallpaper. Choosing an accent manually overrides it.'))),
       autoOn && !config.wallpaper.enabled && note(text('打开壁纸后，强调色会随画面变化。','Enable a wallpaper to sample its colors.')),
       line(text('强调色','Accent'),tone),
-      line(glassLabel,toggle(glassLabel,config.liquidGlass,on=>patchConfig({liquidGlass:on}))),
+      line(glassLabel,toggle(glassLabel,config.liquidGlass,on=>patchConfig({liquidGlass:on}),
+        text('给输入框添加玻璃折射和跟随鼠标的高光。','Add refraction and a moving highlight to the input box.'))),
       config.liquidGlass && slider(text('折射强度','Refraction'),'glassStrength',100),
       line(bubble,segments(bubble,[['prism',text('棱镜','Prism')],['aura',text('柔雾','Mist')],['classic',text('经典','Classic')]],config.bubbleStyle,v=>patchConfig({bubbleStyle:v}))),
       line(corner,segments(corner,[['sharp',text('利落','Crisp')],['balanced',text('均衡','Balanced')],['soft',text('圆润','Soft')]],config.cornerStyle,v=>patchConfig({cornerStyle:v})))),
-    card(line(glow,toggle(glow,config.ambientGlow,v=>patchConfig({ambientGlow:v}))),slider(text('光效强度','Intensity'),'intensity',100),
-      line(text('字符波纹','Ripples'),segments('ripples',[['off',text('关闭','Off')],['home',text('首页','Home')],['all',text('全部','All')]],config.ripple,v=>patchConfig({ripple:v})))),
+    card(line(glow,toggle(glow,config.ambientGlow,v=>patchConfig({ambientGlow:v}),
+      text('显示输入框附近的柔和光晕。字符波纹可单独设置。','Show a soft glow near the input box. Character ripples have a separate setting.'))),slider(text('光效强度','Intensity'),'intensity',100),
+      line(text('字符波纹','Character ripples'),segments(text('字符波纹','Character ripples'),[['off',text('关闭','Off')],['home',text('新对话','New chat')],['all',text('全部','All')]],config.ripple,v=>patchConfig({ripple:v}))),
+      note(config.performanceMode ? text('要显示字符波纹，请先关闭「动效 → Prism 轻量模式」。','Turn off Lightweight Prism in Motion to show character ripples.') :
+        !config.intensity ? text('光效强度为 0，调高后才能看到字符波纹。','Raise intensity above zero to see character ripples.') :
+        !moving() ? text('当前只显示静态字符。启用「顺滑」或「灵动」并允许系统动画后，字符才会动。','For moving characters, select Smooth or Ultra and allow system animations.') :
+        text('背景字符会跟随鼠标变化。选「全部」也会在已有对话中显示。','Show characters that react to the pointer. New chat shows them before the first message. All also shows them in existing chats.'))),
     nativeExportCard(ui),
-    line(nativeLabel,toggle(nativeLabel,native,on=>patchConfig(on ? {themeMode:'auto',darkPalette:'host',lightPreset:'host'} : {darkPalette:'obsidian',lightPreset:'crystal'}))),
+    line(nativeLabel,toggle(nativeLabel,native,on=>patchConfig(on ? {themeMode:'auto',darkPalette:'host',lightPreset:'host'} : {darkPalette:'obsidian',lightPreset:'crystal'}),
+      text('使用 Codex 自带的深浅配色，保留 Prism 的其他效果。','Use the built-in Codex palette and keep other Prism effects.'))),
   ];
 }
 function wallpaperView(ui) {
@@ -263,7 +280,8 @@ function wallpaperView(ui) {
     tiles.append(tile);
   }
   const title = text('壁纸','Wallpaper');
-  const power = toggle(title,wp.enabled,v=>update({enabled:v}));
+  const power = toggle(title,wp.enabled,v=>update({enabled:v}),
+    text('显示所选图片或视频。关闭后仍会保留选择。','Show the selected wallpaper. Turning it off keeps your selection.'));
   power.disabled = !active;
   const uploadLabel = text('导入图片或视频','Import image or video');
   const upload = button('upload',uploadLabel,ui.pick,icon('upload',16),uploadLabel);
@@ -277,13 +295,14 @@ function wallpaperView(ui) {
       ...[['dim',text('底色遮罩','Tint'),90],['blur',text('景深模糊','Blur'),24],['panelAlpha',text('面板浓度','Panels'),100],['bubbleAlpha',text('气泡浓度','Bubbles'),100],['convOverlay',text('对话蒙版','Chat mask'),85]].map(([key,label,max])=>slider(label,key,max,'wallpaper',key==='blur'?'px':'%'))),
     card(line(fit,segments(fit,[['cover',text('铺满','Cover')],['contain',text('完整','Contain')]],wp.fit,v=>update({fit:v}))),
       segments(pos,[['left','←'],['top','↑'],['center',text('居中','Center')],['bottom','↓'],['right','→']],wp.position,v=>update({position:v}),'wide'),
-      line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v}))),
-      config.blurSaver && !wp.pauseOnBlur && note(text('「动效」里的失焦自动节能也会暂停视频。','Save power on blur in Motion also pauses video.'))),
+      line(pause,toggle(pause,wp.pauseOnBlur,v=>update({pauseOnBlur:v}),
+        text('切换到其他窗口时暂停视频壁纸。只影响视频，不影响字符波纹。','Pause video wallpaper when switching windows. Character ripples are controlled separately.'))),
+      config.blurSaver && !wp.pauseOnBlur && note(text('若想切换窗口后继续播放，还需关闭「动效」里的「切换窗口时暂停动效」。','To keep playing, also turn off Pause effects on blur in Motion.'))),
   ];
 }
 function motionView(ui) {
   function option(key,label,hint) {
-    const control=toggle(label,config[key],v=>patchConfig({[key]:v}));
+    const control=toggle(label,config[key],v=>patchConfig({[key]:v}),hint);
     control.dataset.setting=key;
     return el('div','cp-motion-option',el('div','',el('strong','',label),note(hint)),control);
   }
@@ -317,33 +336,49 @@ function motionView(ui) {
   return [
     card(heading(text('动效强度','Motion')),
       segments('motion',[['off',text('关闭','Off')],['reduced',text('轻微','Minimal')],['smooth',text('顺滑','Smooth')],['ultra',text('灵动','Ultra')]],config.motionLevel,v=>patchConfig({motionLevel:v}),'wide'),
-      line(caretTitle,toggle(caretTitle,config.smoothCaret,v=>patchConfig({smoothCaret:v}))),
+      line(caretTitle,toggle(caretTitle,config.smoothCaret,v=>patchConfig({smoothCaret:v}),
+        text('打字时光标会平滑移动。需要选择顺滑或灵动。','Animate the caret as you type. Requires Smooth or Ultra.'))),
       !moving() && note(text('轻微、关闭或系统减少动态效果时，使用原生光标。','Minimal, Off and reduced motion use the native caret.'))),
     card(heading(text('任务反馈','Task feedback'),icon('motion',16)),
-      option('taskFlow',text('任务流光','Task glow'),text('任务开始和完成时，流光沿输入框边缘掠过。','Trace the input edge at start and completion.')),
-      option('taskIsland',text('灵动岛','Task island'),text('显示进度、计时和可确认的文件数与测试结果。','Show activity, elapsed time and reported file and test data.')),
-      option('petWorkbench',text('桌宠工作台','Pet workbench'),text('让伙伴使用终端、戴护目镜或举起提示牌。','Give your companion a terminal, goggles or a sign.')),
+      option('taskFlow',text('任务流光','Task glow'),
+        text('任务开始或完成时，输入框边缘会闪过一道光。','A light runs around the input box when a task starts or finishes.')),
+      option('taskIsland',text('顶部任务进度','Task progress at the top'),
+        text('在窗口顶部显示当前步骤、耗时和已报告的文件数与测试结果。','Show the current step, elapsed time and any reported file counts or test results.')),
+      option('petWorkbench',text('桌宠工作台','Pet workbench'),
+        text('写代码、测试或等待确认时，桌宠会换上对应的道具。','Pets use different props for coding, testing and approval requests.')),
       !config.mascot.enabled && note(text('在「伙伴」中打开桌宠即可看到工作台。','Enable a companion in Pets to see its desk.')),
       previews,note(text('只在本机预览，不会执行命令或发送消息。','Local previews never run commands or send messages.'))),
     card(heading(text('渲染性能','Rendering'),icon('system',16)),
-      option('adaptiveFps',text('自适应帧率','Adaptive frame rate'),text('连续掉帧时减少特效绘制，流畅后逐级恢复。','Ease off visual effects under load, then recover gradually.')),
-      option('highRefresh',text('高刷新率适配','High refresh rate'),text('边光和玻璃跟随屏幕节奏，背景以较低频率刷新。','Sync pointer lighting to the display and draw backgrounds less often.')),
-      option('longChat',text('长对话优化','Long conversations'),text('从第 24 轮起，跳过远处消息的装饰效果。','After 24 turns, keep effects near the viewport and latest turn.')),
-      option('deepSleep',text('后台深度休眠','Deep sleep'),text('窗口隐藏时释放特效画布并暂停视频壁纸。','Release effects and pause video when the window is hidden.'))),
+      option('adaptiveFps',text('自适应帧率','Adaptive frame rate'),
+        text('卡顿时降低光效帧率。滚动或快速划过左栏时，桌宠会短暂停住。','Slow down lighting effects under load. Pets briefly hold still during scrolls and fast sidebar sweeps.')),
+      option('highRefresh',text('高刷新率适配','High refresh rate'),
+        text('让边光和玻璃高光更紧跟鼠标。视频壁纸仍按自身帧率播放。','Make edge and glass highlights follow the pointer more closely. Video frame rate is unchanged.')),
+      option('longChat',text('长对话优化','Long conversations'),
+        text('对话达到 24 轮后，只给屏幕附近和最新一轮的消息绘制气泡特效。','From 24 turns on, draw bubble effects only near the screen and on the latest turn.')),
+      option('deepSleep',text('最小化时深度休眠','Free effects when hidden'),
+        text('窗口隐藏或最小化后，暂停视频并释放光效和桌宠占用的显存。返回时自动恢复。','Pause video and free graphics memory for lighting and pets while hidden or minimized. Restore them when visible.'))),
     card(heading(text('智能节能','Smart power saving'),icon('motion',16)),
-      option('onDemand',text('按需渲染','Render on demand'),text('静置后让装饰和闲置桌宠定格，交互或任务开始时唤醒。','Rest idle effects and pets until the next interaction or task.')),
-      option('smartVideo',text('智能视频降帧','Adaptive video rate'),text('阅读时极光流光降至 30 帧，交互恢复 60 帧。高帧率导入视频仅限制显示帧率。','Spectrum decodes at 30 fps while reading and 60 fps on activity. Fast imports limit presentation only.')),
-      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('滚动时保持视频当前帧，停下后续播。开启自适应帧率时，快速划过左栏也会定格。','Hold video during scrolls and, with adaptive frame rate on, fast sidebar sweeps.')),
-      option('blurSaver',text('失焦自动节能','Save power on blur'),text('窗口失去焦点时暂停壁纸和装饰，保留画面与任务状态。','Pause wallpaper and decorations when unfocused. Keep the current frame and task status.')),
-      option('inputPriority',text('输入优先','Prioritize typing'),text('输入和选词期间暂停视频，延后玻璃重绘，保留光标和输入法。','Hold video and defer lens updates while typing or composing.'))),
+      option('onDemand',text('空闲时暂停装饰','Pause idle effects'),
+        text('约 5 秒没有操作时，光晕和闲置桌宠会定格。新对话的字符波纹仍会缓慢变化。','After about 5 seconds of inactivity, pause the glow and idle pets. New chat ripples keep moving slowly.')),
+      option('smartVideo',text('阅读时降低视频帧率','Lower video FPS when idle'),
+        text('静置时极光流光降至 30 帧，导入视频也会尝试降帧。播放速度不变。','When idle, Spectrum drops from 60 to 30 fps. Prism also tries to limit high-FPS imports. Playback speed stays the same.')),
+      option('freezeOnScroll',text('滚动时暂停视频','Pause video while scrolling'),
+        text('滚动正文或左栏时定格，停稳后续播。开启自适应帧率时，快速划过左栏也会定格。','Hold the video while scrolling a chat or the sidebar. With adaptive frame rate on, fast sidebar sweeps also pause it.')),
+      option('blurSaver',text('切换窗口时暂停动效','Pause effects on blur'),
+        text('要让后台视频继续播放，请同时关闭此项和「壁纸 → 失焦时暂停视频」。','Pause video and lighting when switching windows. To keep video playing, also turn off Pause video on blur in Gallery.')),
+      option('inputPriority',text('打字时暂停视频','Pause video while typing'),
+        text('打字或选词结束约 0.3 秒后续播。新对话的字符波纹保持动态。','Pause video and defer glass updates during typing and IME composition. Video resumes after about 0.3 s. New chat ripples keep moving.'))),
     card(heading(text('性能','Performance')),
-      line(light,toggle(light,config.performanceMode,v=>patchConfig({performanceMode:v}))),
-      note(text('保留主题、光标和伙伴。使用静态光晕，暂停折射、动态边光和字符波纹。','Keep the theme, caret and pets. Use static lighting and pause refraction, moving rims and ripples.')),
-      line(reduce,toggle(reduce,config.reduceCodexMotion,v=>patchConfig({reduceCodexMotion:v}))),
-      note(text('精简侧栏、对话和菜单的过渡效果，保留进度提示。','Simplify sidebar, chat and menu transitions. Progress indicators remain active.'))),
+      line(light,toggle(light,config.performanceMode,v=>patchConfig({performanceMode:v}),
+        text('保留壁纸、光标和桌宠，关闭字符波纹、动态边光和玻璃折射。','Keep wallpaper, the caret and pets. Turn off character ripples, moving edges and refraction.'))),
+      note(text('关闭字符波纹、动态边光和玻璃折射。保留壁纸、静态光晕、光标和桌宠。','Turn off character ripples, moving edges and refraction. Keep wallpaper, a static glow, the caret and pets.')),
+      line(reduce,toggle(reduce,config.reduceCodexMotion,v=>patchConfig({reduceCodexMotion:v}),
+        text('缩短 Codex 界面过渡，保留进度提示和 Prism 特效。','Shorten Codex transitions and keep progress indicators and Prism effects.'))),
+      note(text('减少左栏、对话和菜单的过渡动画。保留进度提示和 Prism 字符波纹。','Reduce sidebar, chat and menu transitions. Keep progress indicators and Prism ripples.'))),
     font('uiFont',text('界面字体','Interface font'),text('光线穿过棱镜 Aa 0123','Light through glass Aa 0123')),
     font('codeFont',text('代码字体','Code font'),'const hue = x => x * 360'),
-    line(liga,toggle(liga,config.codeLigatures,v=>patchConfig({codeLigatures:v}))),
+    line(liga,toggle(liga,config.codeLigatures,v=>patchConfig({codeLigatures:v}),
+      text('支持连字的字体会把 !=、=> 等符号组合显示，复制的代码不变。','Supported fonts join symbols such as != and =>. Copied code stays the same.'))),
   ];
 }
 
@@ -441,15 +476,18 @@ function mascotView(ui) {
   const modeTitle=text('出场阵容','Group'),sizeTitle=text('尺寸','Size'),tiny=text('迷你蟹','Mini crabs');
   const sleep=text('空闲时打盹','Nap when idle');
   const team=card(line(custom,toggle(custom,pet.customTeam,v=>update({customTeam:v,
-      lineup:pet.lineup.length?pet.lineup:members}))),
+      lineup:pet.lineup.length?pet.lineup:members}),
+        text('自己挑选 1 到 4 只桌宠和出场顺序。关闭后使用预设阵容。','Choose and order one to four pets. Turn off to use a preset group.'))),
     pet.customTeam ? heading(text('出场顺序','Team order'),el('span','metric',members.length+' / 4')) :
       line(modeTitle,segments(modeTitle,[['solo',text('单只','Solo')],['pair',text('双宠','Pair')],['quad',text('全员','All')]],pet.group,v=>update({group:v}))),
     pet.customTeam && orderRow(),
     pet.customTeam && note(text('点头像增减成员，拖动名字排序。点名字设为领队。','Tap a portrait to add or remove. Drag names or use arrow keys to sort. Click a name to lead.')));
   const wardrobe=card(
-    line(winter,toggle(winter,pet.winter,v=>update({winter:v,winterPets:pet.winterPets.length?pet.winterPets:all}))),
+    line(winter,toggle(winter,pet.winter,v=>update({winter:v,winterPets:pet.winterPets.length?pet.winterPets:all}),
+      text('为选中的桌宠穿上冬装。打字落雪可单独开启。','Dress selected pets for winter. Typing snow is independent.'))),
     pet.winter && outfitRow,
-    line(snow,toggle(snow,pet.snow,v=>update({snow:v}))));
+    line(snow,toggle(snow,pet.snow,v=>update({snow:v}),
+      text('打字时在桌宠附近飘雪，无需开启冬装。','Let snow fall near the pets as you type, with or without winter outfits.'))));
   wardrobe.classList.toggle('winter-wardrobe',pet.winter);
   const taskLabel=text('任务联动','Task reactions');
   const taskButtons=el('div','tricks task-previews');
@@ -474,12 +512,16 @@ function mascotView(ui) {
   const habitats=text('昼夜自动,台灯,灯笼,蜡烛,篝火,水晶,星光瓶,仙人掌,沙漏,咖啡,书堆,黑胶',
     'Auto,Lamp,Lantern,Candle,Campfire,Crystal,Star jar,Cactus,Sandglass,Coffee,Books,Vinyl').split(',');
   return [
-    el('section','themes',heading(title,toggle(title,pet.enabled,v=>update({enabled:v}))),roster),
+    el('section','themes',heading(title,toggle(title,pet.enabled,v=>update({enabled:v}),
+      text('在输入框上方显示选中的像素桌宠。','Show your selected pixel companions above the input box.'))),roster),
     team,wardrobe,
     card(line(sizeTitle,segments(sizeTitle,[['sm',text('小巧','Small')],['md',text('标准','Regular')]],pet.size,v=>update({size:v}))),
-      line(tiny,toggle(tiny,pet.minis,v=>update({minis:v}))),
-      line(sleep,toggle(sleep,pet.sleepOnIdle,v=>update({sleepOnIdle:v})))),
-    card(heading(taskLabel,toggle(taskLabel,pet.taskReactions,v=>update({taskReactions:v}))),
+      line(tiny,toggle(tiny,pet.minis,v=>update({minis:v}),
+        text('在主力桌宠旁显示小螃蟹。','Add small crabs beside the main companions.'))),
+      line(sleep,toggle(sleep,pet.sleepOnIdle,v=>update({sleepOnIdle:v}),
+        text('长时间没有操作时，桌宠会摆出睡觉的姿势。','Let pets take a nap after a long period of inactivity.')))),
+    card(heading(taskLabel,toggle(taskLabel,pet.taskReactions,v=>update({taskReactions:v}),
+      text('让桌宠在发送、完成、出错和停止时做出动作。','Let pets react to sending, completion, errors and stops.'))),
       taskButtons,note(text('点击预览动作。手动停止时，伙伴会点头收工。','Preview a reaction. Stopping a reply gets a nod.'))),
     card(heading(text('互动','Play')),actions,
       note(!moving()?text('顺滑或灵动模式下可以互动。','Select Smooth or Ultra to play.'):text('拖动伙伴可以换位置，长按可以抚摸。','Drag a companion to move it. Hold to pet it.'))),
@@ -598,12 +640,12 @@ function systemView(ui) {
   const title=text('启用 Codex Prism','Enable Codex Prism');
   const lang=text('界面语言','Language');
   return [
-    card(line(title,toggle(title,config.enabled,v=>patchConfig({enabled:v}))),
+    card(line(title,prismSwitch(title)),
       line(lang,segments(lang,[['auto',text('自动','Auto')],['zh-CN','中文'],['en','EN']],config.language,v=>patchConfig({language:v}))),
       line(text('面板宽度','Dock width'),button('chip',config.dockWidth+' px',()=>patchConfig({dockWidth:424}),config.dockWidth+' px',icon('reload',13)))),
     updateCard(ui),
     supportCard(ui),
-    card(heading(text('显示页签','Visible tabs')),...tabInfo().slice(0,-1).map(([id,label])=>line(label,toggle(label,!config.hiddenTabs.includes(id),v=>ui.hide(id,!v)))),
+    card(heading(text('显示页签','Visible tabs')),...tabInfo().slice(0,-1).map(([id,label])=>line(label,toggle(label,!config.hiddenTabs.includes(id),v=>ui.hide(id,!v),text('在面板右侧显示这个页签。隐藏后可在这里恢复。','Show this tab on the right. You can restore hidden tabs here.')))),
       note(text('右键点击右侧页签也可以隐藏。','Right-click a tab to hide it.'))),
     card(heading(text('快捷键','Keyboard'),icon('keyboard')),
       line(text('开关面板','Toggle dock'),el('kbd','','Alt + Shift + P')),

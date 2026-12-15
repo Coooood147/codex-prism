@@ -19,11 +19,11 @@
 
 ---
 
-## Get v0.3.1
+## Get v0.3.2
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.1/Codex-Prism-v0.3.1-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.1)
+[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.2/Codex-Prism-v0.3.2-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.2)
 
-**On v0.2.0 through v0.3.0**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.1** and confirm. The signed UI update includes all sidebar and thread performance changes. Settings and wallpapers are preserved. The same card offers one offline rollback.
+**On v0.2.0 through v0.3.1**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.2** and confirm. The signed UI update includes the new chat ripple fix and switch descriptions. Settings and wallpapers are preserved. The same card offers one offline rollback.
 
 **New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
 
@@ -101,7 +101,7 @@ Open **Alt + Shift + P → Motion**. Each of the seven switches below starts on 
 | Task feedback | Behavior |
 | --- | --- |
 | Task glow | A single sweep traces the composer on start. A confirmed final response brings a return sweep. Stopping or encountering an error skips it. |
-| Task island | A compact status above the conversation shows activity and elapsed time from first observation. File counts and test results appear only when the current UI explicitly reports them. It dismisses automatically. |
+| Task progress at the top | A compact status above the conversation shows activity and elapsed time from first observation. File counts and test results appear only when the current UI explicitly reports them. It dismisses automatically. |
 | Pet workbench | The active companion gets a pixel terminal, safety goggles for tests and a sign for pending approval. Enable a pet first. Task reactions remain a separate choice. |
 
 Prism uses current-turn status markers, short activity labels and accessibility labels. Missing details fall back to a general working state. Choose Smooth or Ultra for animation. Reduced motion keeps status feedback static.
@@ -111,19 +111,23 @@ Prism uses current-turn status markers, short activity labels and accessibility 
 | Adaptive frame rate | Reduce decorative work under sustained load. Hold routine pet animation during scrolls and fast sidebar sweeps. Dragging and landing still run. |
 | High refresh rate | Estimate refresh from animation callbacks. Pointer lighting gets priority over larger background surfaces. |
 | Long conversations | From 24 turns onward, limit bubble lighting to nearby turns and the latest one. Skip distant blur and shadows while preserving content, search, selection and scroll layout. |
-| Deep sleep | Hidden or minimized windows release optical canvases, lens maps and pet renderers and pause video. Restore on visibility. Visible but unfocused windows follow the two pause preferences below. |
+| Free effects when hidden | Hidden or minimized windows release optical canvases, lens maps and pet renderers and pause video. Restore on visibility. Visible but unfocused windows follow the two pause preferences below. |
+
+## New chat background characters
+
+Select **Look → Character ripples → New chat** or **All**. In Smooth or Ultra mode with positive intensity and Lightweight Prism off, characters keep moving slowly during typing, text composition, idle time and sidebar sweeps. Move the pointer back over the chat for interactive ripples. Scrolling pauses drawing until the view settles. System reduced motion settings still apply.
 
 ## Smart power saving
 
-**Motion → Smart power saving** has five independent switches. All start on and retain your existing appearance choices. Video resumes once all applicable pause conditions have cleared.
+Hover over any switch to see its description. **Motion → Smart power saving** has five independent switches. All start on and retain your existing appearance choices. Video resumes once all applicable pause conditions have cleared.
 
 | Switch | Behavior |
 | --- | --- |
-| Render on demand | After about 4.8 seconds without interaction, rest idle pets and decorations in place. Moving over the sidebar leaves them at rest. Clicks, typing and task changes can wake them. |
-| Adaptive video rate | Spectrum uses one 1080p player and switches between 30 fps for reading and 60 fps for interaction at one-second fragment boundaries. Playback speed stays constant. |
-| Freeze while scrolling | Hold the current video frame until scrolling settles in the thread or sidebar. With adaptive frame rate enabled, fast sidebar sweeps also hold the frame. Scrolling inside the editor alone does not trigger this. |
-| Save power on blur | Pause video and decorations while the window is unfocused. Task status stays visible. To keep playing on blur, also turn off **Gallery → Pause video on blur**. |
-| Prioritize typing | Hold video and defer new glass maps during input and IME composition. Resume about 300 ms after input stops. |
+| Pause idle effects | After about 5 seconds, rest idle pets and the glow. New chat ripples keep moving slowly. Moving over the sidebar leaves resting pets asleep. |
+| Lower video FPS when idle | Spectrum uses one 1080p player and switches between 30 fps for reading and 60 fps for interaction at one-second fragment boundaries. Playback speed stays constant. |
+| Pause video while scrolling | Hold the current video frame until scrolling settles in the thread or sidebar. With adaptive frame rate enabled, fast sidebar sweeps also hold the frame. Scrolling inside the editor alone does not trigger this. |
+| Pause effects on blur | Pause video and decorations while the window is unfocused. Task status stays visible. To keep playing on blur, also turn off **Gallery → Pause video on blur**. |
+| Pause video while typing | Hold video and defer new glass maps during input and IME composition. Resume about 300 ms after input stops. |
 
 The alternate Spectrum rendition adds about 8.2 MB. Both encodings transfer to the renderer only for this wallpaper and use a single decode timeline. Unsupported players fall back to the standard loop. Fast local imports use an optional presentation cap near 30 fps with the original decoder and unchanged file. Oversized frames, costly copies and slow presentation fall back to native playback. Savings depend on hardware, window size and content.
 
@@ -163,7 +167,7 @@ npm run probe
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.3.0, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
+You can update directly from v0.2.0 through v0.3.1, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.

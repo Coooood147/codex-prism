@@ -12,6 +12,8 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-15 (v0.3.2): Separated new chat character ripples
+    from video pauses and clarified switch descriptions across the Dock.
   - 2026-12-15 (v0.3.1): Revised scroll scheduling, companion
     animation and layout updates for the sidebar and conversation.
   - 2026-12-15 (v0.3.0): Added a conversation usage capsule,

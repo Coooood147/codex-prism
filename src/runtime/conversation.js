@@ -6,6 +6,7 @@ function mountConversation() {
   let streaming = false, home = false, focused = false;
   let rescanId = 0, frameId = 0, last = 0, wakeUntil = 0, finishAt = 0;
   let pointer = null, lastPointer = 0, skyKey = '';
+  let driftTimer=0, driftFrame=0, lastGlyph=0, scrollingList=false;
   let holdUntil = 0, idleTimer = 0, scrolled = false, inChat = false, pickerOpen = false;
   const settle=createScrollSettle(()=>{endScroll();resume();});
   let pendingScan = false, rimDirty = true, needsPaint = false, sleeping = false;
@@ -20,6 +21,7 @@ function mountConversation() {
       cancelAnimationFrame(frameId); frameId=wakeUntil=0;
       rim?.cancelPendingRaf();
     } else if (!sleeping) resume();
+    syncDrift();
   }
   const host = doc.getElementById('root');
   let resting=false;
@@ -80,7 +82,35 @@ function mountConversation() {
     rim.rescanNow();
     rim.mountNewBoxes();
   }
+  // The home field keeps a slow clock of its own. Typing and sidebar
+  // traversal may cancel the full scene without cancelling the next glyph.
+  function canDrift(){
+    return home && glyphs && glyphs.mode!=='none' && !disposed && !sleeping && !doc.hidden &&
+      !away && !scrollingList && !config.performanceMode && moving();
+  }
+  function stopDrift(){
+    clearTimeout(driftTimer);
+    cancelAnimationFrame(driftFrame);
+    driftTimer=driftFrame=0;
+  }
+  function syncDrift(){
+    if(!canDrift())return stopDrift();
+    if(driftTimer || driftFrame)return;
+    const delay=glyphs.mode==='2d'?200:resting?160:100;
+    driftTimer=setTimeout(()=>{
+      driftTimer=0;
+      if(!canDrift())return;
+      if(frameId)return syncDrift();
+      driftFrame=requestAnimationFrame(now=>{
+        driftFrame=0;
+        if(!canDrift())return;
+        if(!frameId && now-lastGlyph>=delay-1 && glyphs.needsDraw(now,false))paintGlyphs(now,false);
+        syncDrift();
+      });
+    },delay);
+  }
   function releaseSky() {
+    stopDrift();lastGlyph=0;
     cancelAnimationFrame(frameId);
     frameId = 0;
     sky?.dispose();
@@ -128,10 +158,12 @@ function mountConversation() {
       gridKey = w + '/' + h;
     } else if (!field && glyphs) {
       glyphs.dispose();
+      lastGlyph=0;
       glyphs = gridKey = waves = pointer = null;
       layer.querySelector('.cp-runes')?.remove();
     }
     glyphs?.invalidate();
+    syncDrift();
     wake();
   }
 
@@ -153,6 +185,8 @@ function mountConversation() {
     if(!scrolled)return;
     settle.cancel();
     scrolled=false;
+    scrollingList=false;
+    syncDrift();
     if(inChat){
       inChat=false;
       composer?.removeAttribute('data-cp-scrolling');
@@ -173,7 +207,11 @@ function mountConversation() {
     else if(rimDirty) syncRim();
     if(needsPaint) wake();
   }
-  function beginScroll(chat){
+  function beginScroll(chat,hover=false){
+    if(!hover && !scrollingList){
+      scrollingList=true;
+      stopDrift();
+    }
     if(!scrolled) {
       scrolled=true;
       suspendPaint();
@@ -223,20 +261,23 @@ function mountConversation() {
       reach: (home ? .8 : .64) + lift, strength: (home ? .96 : .69) + lift,
       prism: .42 + lift, surge: finishAt ? complete*.58 : 0, speed: streaming ? 1.45 : .85,
     });
-    if (glyphs) {
-      if (still && waves.active()) waves.advance(.05, 12);
-      else waves.advance(Math.min(.05,dt/1000),12);
-      const strength = still ? 0 : Math.max(0,1-(now-lastPointer)/720);
-      glyphs.draw(now, {
-        dark, conv:!home, da:1, ink: dark ? [144,154,177] : [97,115,137],
-        wave:dark ? [198,219,242] : [55,112,196], fontFamily:'Consolas, monospace',
-        alphaScale:home ? .88 : .38, nebulaLiftScale:home ? 1 : .44,
-        auraLiftScale:.8, prismStrength:intensity, ambientIntensity:intensity, spectrum:spectrumKey,
-        aura: pointer && strength ? { ...pointer, active:true, strength:strength*intensity, radius:198 } : null,
-        auraPhase:now*.0006,
-      }, still);
-    }
+    if (glyphs) paintGlyphs(now,still && !canDrift());
     if (!still) wake();
+  }
+  function paintGlyphs(now,still){
+    const dark=mode()==='dark',intensity=config.intensity/100;
+    const dt=Math.min(.05,Math.max(0,now-lastGlyph)/1000);
+    lastGlyph=now;
+    waves.advance(still && waves.active() ? .05 : dt,12);
+    const strength=still?0:Math.max(0,1-(now-lastPointer)/720);
+    glyphs.draw(now, {
+      dark, conv:!home, da:1, ink: dark ? [144,154,177] : [97,115,137],
+      wave:dark ? [198,219,242] : [55,112,196], fontFamily:'Consolas, monospace',
+      alphaScale:home ? .88 : .38, nebulaLiftScale:home ? 1 : .44,
+      auraLiftScale:.8, prismStrength:intensity, ambientIntensity:intensity, spectrum:spectrum(),
+      aura: pointer && strength ? { ...pointer, active:true, strength:strength*intensity, radius:198 } : null,
+      auraPhase:now*.0006,
+    },still);
   }
   let overNav=false, navY=0, navAt=0;
   function onPointer(ev) {
@@ -249,7 +290,7 @@ function mountConversation() {
         glass.resetLight();
         overNav=true;
       }else if(config.adaptiveFps && !ev.buttons && now-navAt<130 && distance>=24){
-        beginScroll(false);
+        beginScroll(false,true);
       }
       if(!navAt || now-navAt>=130 || distance>=24){
         navAt=now;navY=ev.clientY;
@@ -453,8 +494,8 @@ function mountConversation() {
   listen(doc,'visibilitychange',()=>{
     focusBudget();
     if(sleeping || config.deepSleep)refresh();
-    else if(doc.hidden){cancelAnimationFrame(frameId);frameId=wakeUntil=0;feedback.suspend();}
-    else scheduleScan();
+    else if(doc.hidden){stopDrift();cancelAnimationFrame(frameId);frameId=wakeUntil=0;feedback.suspend();}
+    else {syncDrift();scheduleScan();}
   });
   return {
     apply:refresh, preview:feedback.preview,

@@ -1029,6 +1029,146 @@ test('localized context usage clears the heading and the picker animates as a si
   }
 });
 
+const rippleHome=html.replaceAll('data-thread-scroll-footer','data-home-footer')
+  .replace('data-composer-placement="thread"','data-composer-placement="home"')
+  .replace('data-app-shell-left-panel-appearance','data-app-shell-left-panel-appearance data-sidebar-navigation-root');
+
+async function homeRipples(t){
+  const page=await fixture(t,{ripple:'home',motionLevel:'ultra',inputPriority:true,adaptiveFps:true,
+    onDemand:true,blurSaver:true,deepSleep:false,ambientGlow:true},rippleHome);
+  page.setDefaultTimeout(4000);
+  await page.waitForSelector('.cp-runes');
+  await page.evaluate(()=>{
+    window.draws={field:0,sky:0};
+    for(const [proto,key] of [[WebGL2RenderingContext.prototype,'drawArrays'],[CanvasRenderingContext2D.prototype,'putImageData'],[CanvasRenderingContext2D.prototype,'clearRect']]){
+      const original=proto[key];
+      proto[key]=function(...args){
+        if(this.canvas.matches?.('.cp-runes')&&key!=='clearRect')draws.field++;
+        if(this.canvas.matches?.('.cp-horizon')&&key!=='putImageData')draws.sky++;
+        return original.apply(this,args);
+      };
+    }
+    window.moveOver=(selector,x,y)=>document.querySelector(selector).dispatchEvent(
+      new PointerEvent('pointermove',{clientX:x,clientY:y,pointerType:'mouse',bubbles:true}));
+    window.moveOver('main',450,175);
+  });
+  await page.waitForFunction(()=>draws.field>0);
+  return page;
+}
+
+test('home ripples keep moving through typing, composition and sidebar sweeps without waking the horizon',async t=>{
+  const page=await homeRipples(t);
+  const editor=page.locator('.ProseMirror');
+  await editor.focus();
+  const observe=async fn=>{
+    await page.evaluate(()=>{draws.field=draws.sky=0;});
+    await fn();
+    const sample=await page.evaluate(()=>draws);
+    assert.ok(sample.field>=2 && sample.field<=15,JSON.stringify(sample));
+    assert.equal(sample.sky,0);
+  };
+  await editor.dispatchEvent('compositionstart');
+  await observe(()=>page.waitForTimeout(760));
+  await editor.dispatchEvent('compositionend');
+  await observe(()=>page.evaluate(async()=>{
+    const editor=document.querySelector('.ProseMirror');
+    for(let i=0;i<11;i++){
+      editor.dispatchEvent(new InputEvent('input',{bubbles:true,data:'a'}));
+      await new Promise(r=>setTimeout(r,65));
+    }
+  }));
+  await page.waitForTimeout(400);
+  await page.evaluate(()=>{moveOver('aside',50,90);moveOver('aside',50,160)});
+  await observe(()=>page.waitForTimeout(800));
+  await page.evaluate(()=>moveOver('main',430,172));
+  await page.waitForFunction(()=>draws.sky>0);
+});
+
+test('home ripples honor focus, visibility, reduced motion, static mode and cleanup',async t=>{
+  const page=await homeRipples(t);
+  const quiet=async()=>{
+    const n=await page.evaluate(()=>draws.field);
+    await page.waitForTimeout(460);
+    assert.equal(await page.evaluate(()=>draws.field),n);
+  };
+  const moving=async()=>{
+    const n=await page.evaluate(()=>draws.field);
+    await page.waitForFunction(n=>draws.field>n+1,n);
+  };
+  const focus=on=>page.evaluate(on=>{
+    Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>on});
+    window.dispatchEvent(new Event(on?'focus':'blur'));
+  },on);
+  await focus(false);await quiet();
+  await focus(true);await moving();
+  const hide=on=>page.evaluate(on=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:on});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },on);
+  await hide(true);await quiet();
+  await hide(false);await moving();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForTimeout(200);await quiet();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await moving();
+  await hostPatch(page,{performanceMode:true});
+  await quiet();
+  assert.equal(await page.locator('.cp-runes').count(),0);
+  await hostPatch(page,{performanceMode:false,ripple:'home',ambientGlow:false});
+  await moving();
+  await hostPatch(page,{ripple:'off'});
+  await quiet();
+  assert.equal(await page.locator('.cp-runes').count(),0);
+  await hostPatch(page,{ripple:'all'});
+  await moving();
+  await page.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='thread');
+  await page.waitForSelector('.cp-atmosphere[data-home="0"]',{state:'attached'});
+  await page.waitForTimeout(160);await quiet();
+  await page.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='home');
+  await moving();
+  await page.evaluate(()=>window.__codexPrismDispose());
+  await quiet();
+});
+
+test('new chat ripples survive idle and resume after actual scrolling without a pointer event',async t=>{
+  const page=await homeRipples(t);
+  await page.evaluate(()=>moveOver('aside',60,125));
+  await page.waitForTimeout(5100);
+  const field=()=>page.evaluate(()=>draws.field);
+  const idle=await field();
+  await page.waitForTimeout(800);
+  const count=await field()-idle;
+  assert.ok(count>=1 && count<=7,String(count));
+  await page.locator('aside').dispatchEvent('wheel',{deltaY:120});
+  const paused=await field();
+  await page.waitForTimeout(140);
+  assert.equal(await field(),paused);
+  await page.waitForFunction(n=>draws.field>n+1,paused);
+  await hostPatch(page,{inputPriority:false,freezeOnScroll:false,adaptiveFps:false,ambientGlow:false,ripple:'home'});
+  await page.locator('.ProseMirror').dispatchEvent('input');
+  await page.waitForFunction(n=>draws.field>n+1,await field());
+});
+
+test('all dock switches explain their effect and the motion page fits a narrow dock in both languages',async t=>{
+  for(const language of ['zh-CN','en']){
+    const page=await fixture(t,{language,dockWidth:380});
+    page.setDefaultTimeout(3500);
+    await page.keyboard.press('Alt+Shift+p');
+    for(const tab of ['appearance','motion','wallpaper','mascot','system']){
+      await page.locator('[data-tab='+tab+']').click();
+      const switches=page.locator('#prism-panel [role=switch]');
+      const missing=await switches.evaluateAll(list=>list.filter(n=>!n.title || n.title!==n.getAttribute('aria-description')).map(n=>n.getAttribute('aria-label')));
+      assert.ok(await switches.count()>1,tab);
+      assert.deepEqual(missing,[],language+' '+tab+' '+missing.join(', '));
+      if(tab==='motion'){
+        assert.match(await page.locator('[data-setting=inputPriority]').getAttribute('aria-label'),/打字时暂停视频|Pause video while typing/);
+        assert.match(await page.locator('[data-setting=freezeOnScroll]').getAttribute('aria-description'),/快速划过左栏|sidebar sweeps/);
+        assert.equal(await page.locator('.dock-main').evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+      }
+    }
+  }
+});
+
 test('typing, swapping send and opening the model picker do not restart the horizon or rescan the shell',async t=>{
   const page=await fixture(t,{ambientGlow:true,motionLevel:'ultra',ripple:'off'});
   await page.evaluate(()=>{

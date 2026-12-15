@@ -220,7 +220,7 @@ function mountPrismDock() {
     const close=action('close',text('关闭','Close'),()=>setOpen(false));
     const name=tabs.find(t=>t[0]===activeTab)[1];
     head.replaceChildren(el('div','dock-head-top',el('h2','dock-title',mark(),'Prism Dock',el('small','',name)),
-      el('div','dock-head-actions',pin,toggle(on,config.enabled,v=>patchConfig({enabled:v})),close)));
+      el('div','dock-head-actions',pin,prismSwitch(on),close)));
     const top=el('div','rail-top-group'), bottom=el('div','rail-bottom-group');
     const visible=tabs.filter(t=>!config.hiddenTabs.includes(t[0]));
     for (const [idx,[id,label]] of tabs.entries()) {
