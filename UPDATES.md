@@ -6,14 +6,14 @@
 
 v0.2.1 的完整包增加了可选配置字段。签名界面在 v0.2.0 上通过 `runtime-entry.js` 的 `viewPreferences` 补齐默认值，只把旧版支持的设置发给后台。新增选项与拆分后的冬装和落雪开关通过 `codex-prism:view-v1` 在本机同源窗口同步。此键仅允许布尔值、标题栏样式和预设伙伴列表。完整包首次保存设置时迁移，重置界面时清除。回退到旧版时保持原冬装开关。
 
-发布前下载支持热更新的旧版 Windows 完整包，逐一校验 SHA-256 并解压。把 `PRISM_PREVIOUS_DIR` 设为旧版中包含 `package.json` 的目录，再运行 `npm.cmd run test:renderer`。这会使用原版编译器和配置模块验证启动、跨窗口同步、回退及完整包迁移。最后用原版更新器验签实际附件，检查重启后的缓存和离线回退。v0.2.2 需验证从 v0.2.0、v0.2.1 直接升级，以及 v0.2.0 已热更新到 v0.2.1 后继续升级。新增的 `probe` 检查仅随完整包提供。
+发布前下载支持热更新的旧版 Windows 完整包，逐一校验 SHA-256 并解压。把 `PRISM_PREVIOUS_DIR` 设为旧版中包含 `package.json` 的目录，再运行 `npm.cmd run test:renderer`。这会使用原版编译器和配置模块验证启动、跨窗口同步、回退及完整包迁移。最后用原版更新器验签实际附件，检查重启后的缓存和离线回退。v0.2.3 需测试 v0.2.0、v0.2.1、v0.2.2 直接升级，以及前两个版本先热更新至 v0.2.2 后再升级。旧后台不提供 `base`、`published` 等字段，更新卡片须兼容。网络重试、详细错误分类和多窗口检查仅随完整包提供。
 
 ## 签名及验证
 
 1. 在专用 Windows 发布账号下检查 `npm run update:key` 的公钥指纹。该命令读取当前用户的 CNG 密钥。首次初始化在没有现有公钥的维护者工作区进行，创建不可导出的 P-256 密钥，只将公钥写到 `src/updates/publisher.pub`。其他用户无需执行。更换密钥需重新分发完整安装包并公布新指纹。
-2. 确认 `package.json` 使用本次正式版本号，例如 `0.2.2`。运行 `npm test`、`npm run test:gates` 和 `npm run test:renderer`，核对签名范围、GPL 声明和两种语言的说明。
-3. 运行 `npm run update:pack`。工具会读取清单中的源文件、检查隐私门禁、通过本机密钥签名并再次验签和解析，在 `dist/v0.2.2/codex-prism-ui.json` 输出本地附件。默认拒绝覆盖同名文件。工具不会上传、推送或创建 Release。
-4. 经维护者批准后，在 [GitHub Releases](https://github.com/XiGuaOhh/codex-prism/releases) 创建版本标签匹配的正式版本，例如 `v0.2.2`，将该文件原名附加到同一版本并提供对应源码。禁止用相同版本号替换已发出的包。仅推送分支不会触发用户更新。
+2. 确认 `package.json` 使用本次正式版本号，例如 `0.2.3`。运行 `npm test`、`npm run test:gates` 和 `npm run test:renderer`，核对签名范围、GPL 声明和两种语言的说明。
+3. 运行 `npm run update:pack`。工具会读取清单中的源文件、检查隐私门禁、通过本机密钥签名并再次验签和解析，在 `dist/v0.2.3/codex-prism-ui.json` 输出本地附件。默认拒绝覆盖同名文件。工具不会上传、推送或创建 Release。
+4. 经维护者批准后，在 [GitHub Releases](https://github.com/XiGuaOhh/codex-prism/releases) 创建版本标签匹配的正式版本，例如 `v0.2.3`，将该文件原名附加到同一版本并提供对应源码。禁止用相同版本号替换已发出的包。仅推送分支不会触发用户更新。
 
 ## 验收与恢复
 

@@ -217,12 +217,22 @@ function mountConversation() {
     }
     if (!still) wake();
   }
+  let overNav=false;
   function onPointer(ev) {
     if (!moving() || !pane || !config.enabled || paused() || config.performanceMode || doc.hidden) return;
     const press = ev.type === 'pointerdown';
     // A portal can sit directly over the editor. Skip backdrop hit testing
     // and painting while traversing its trigger, slider or menu items.
     if (!press) {
+      if (ev.target.closest?.('[data-sidebar-navigation-root]')) {
+        if (!overNav) {
+          rim?.onPointerMove(ev);
+          glass.resetLight();
+          overNav=true;
+        }
+        return;
+      }
+      overNav=false;
       if (ev.target.closest?.(menuTarget)) return;
       rim?.onPointerMove(ev);
       glass.move(ev);
@@ -289,6 +299,8 @@ function mountConversation() {
     if (disposed || !config.enabled) return;
     let count = 0;
     for (const change of changes) {
+      // Virtualized navigation rows never contain a conversation surface.
+      if (change.target.closest?.('[data-sidebar-navigation-root]')) continue;
       if (change.type === 'attributes') {
         if(change.attributeName==='data-app-shell-active-page'){
           historyWindow.dirty();

@@ -12,6 +12,8 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-15 (v0.2.3): Revised sidebar rendering, companion wake placement,
+    pinned Dock tracking, update handling and layout diagnostics.
   - 2026-12-15 (v0.2.2): Updated sidebar glass, thread highlighting, optical
     effects, pinned Dock alignment and layout diagnostics for Codex 26.1212.
   - Ported and re-implemented runtime selectors, CSS variable mappings, CDP

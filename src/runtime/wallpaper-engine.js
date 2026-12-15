@@ -19,6 +19,7 @@
     let currentKind = 'none';
     let currentFile = '';
     let pauseOnBlur = true, scrolling = false, typing = false;
+    let navScrollTimer=0;
     let activeEnabled = false;
     let destroyed = false;
 
@@ -38,7 +39,7 @@
 
     function syncVideoPlayback() {
       if (mediaEl?.tagName !== 'VIDEO') return;
-      const busy = (typing && config.inputPriority) || (scrolling && config.freezeOnScroll);
+      const busy = (typing && config.inputPriority) || ((scrolling || navScrollTimer) && config.freezeOnScroll);
       const away = (pauseOnBlur || config.blurSaver) && (doc.hidden || !doc.hasFocus());
       if (!activeEnabled || busy || away || (config.deepSleep && doc.hidden)) {
         try { mediaEl.pause(); } catch {}
@@ -52,6 +53,16 @@
     listen(doc, 'visibilitychange', syncVideoPlayback);
     listen(win, 'blur', syncVideoPlayback);
     listen(win, 'focus', syncVideoPlayback);
+    // Navigation and transcript scrolling can overlap. A sidebar scroll
+    // should hold only the video, leaving the editor and its lens alone.
+    listen(doc,'scroll',event=>{
+      if (!config.freezeOnScroll || mediaEl?.tagName!=='VIDEO' ||
+          !event.target.closest?.('[data-app-action-sidebar-scroll],[data-sidebar-navigation-root]')) return;
+      const first=!navScrollTimer;
+      clearTimeout(navScrollTimer);
+      navScrollTimer=setTimeout(()=>{navScrollTimer=0;syncVideoPlayback();},145);
+      if (first) syncVideoPlayback();
+    },{capture:true,passive:true});
 
     function ensureLayer() {
       if (destroyed) return null;
@@ -286,6 +297,7 @@
     function destroy() {
       if (destroyed) return;
       destroyed = true;
+      clearTimeout(navScrollTimer);
       for (const fn of cleanup.splice(0)) {
         try { fn(); } catch {}
       }

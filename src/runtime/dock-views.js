@@ -321,7 +321,7 @@ function motionView(ui) {
     card(heading(text('智能节能','Smart power saving'),icon('motion',16)),
       option('onDemand',text('按需渲染','Render on demand'),text('静置后让装饰和闲置桌宠定格，交互或任务开始时唤醒。','Rest idle effects and pets until the next interaction or task.')),
       option('smartVideo',text('智能视频降帧','Adaptive video rate'),text('阅读时极光流光降至 30 帧，交互恢复 60 帧。高帧率导入视频仅限制显示帧率。','Spectrum decodes at 30 fps while reading and 60 fps on activity. Fast imports limit presentation only.')),
-      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('浏览对话时停在当前视频帧，松手后接着播放。','Hold the current video frame while scrolling through a conversation.')),
+      option('freezeOnScroll',text('滚动冻结壁纸','Freeze while scrolling'),text('滚动对话或左侧栏时暂停视频壁纸，停下后继续播放。','Pause video wallpaper while scrolling the thread or sidebar.')),
       option('blurSaver',text('失焦自动节能','Save power on blur'),text('窗口失去焦点时暂停壁纸和装饰，保留画面与任务状态。','Pause wallpaper and decorations when unfocused. Keep the current frame and task status.')),
       option('inputPriority',text('输入优先','Prioritize typing'),text('输入和选词期间暂停视频，延后玻璃重绘，保留光标和输入法。','Hold video and defer lens updates while typing or composing.'))),
     card(heading(text('性能','Performance')),
@@ -533,13 +533,15 @@ function supportCard(ui) {
   return group;
 }
 function updateCard(ui) {
-  const {phase,current,previous,available,bytes}=ui.update;
+  const {phase,current,previous,available,bytes,published,base}=ui.update;
   const busy=['checking','fetching','applying'].includes(phase);
   const size=Math.ceil(bytes/1024)+' KB';
   const messages={
     idle:['手动检查 GitHub 正式版，确认后更新界面。','Manually check stable releases on GitHub. Confirm before updating.'],
     checking:['正在检查 GitHub 正式版…','Checking GitHub for releases…'],
-    current:['正在使用最新正式版。','You’re up to date.'],
+    current:published && published!==current ?
+      ['本机界面版本高于 GitHub 正式版 v'+published+'，已保留本机版本。','Your local UI is newer than the GitHub release v'+published+'. No changes made.'] :
+      ['暂时没有更新的正式版。','No newer release is available.'],
     available:['发现 v'+available+' · '+size+'，安装前将验证发布签名。','v'+available+' available · '+size+'. The signature will be verified.'],
     fetching:['正在下载并验证签名…','Downloading and verifying the signature…'],
     applying:['正在切换并检查所有窗口…','Switching and checking all windows…'],
@@ -547,16 +549,19 @@ function updateCard(ui) {
     rolledBack:['已恢复上一版界面。','Previous interface restored.'],
     unpublished:['暂未找到正式发布的版本。','No published release found.'],
     incompatible:['这个版本需要完整安装包。请查看项目发布说明。','This release needs a full install. See the project releases.'],
-    network:['无法连接 GitHub，请稍后重试。','GitHub is unavailable. Try again later.'],
+    network:['无法连接 GitHub 更新接口，请检查网络后重试。','Cannot reach the GitHub API. Check your connection and try again.'],
+    timeout:['连接 GitHub 超时，原版本已保留。请稍后重新检查。','GitHub timed out. Your version is unchanged. Check again later.'],
+    denied:['GitHub 拒绝访问，请检查网络或稍后重试。','GitHub denied access. Check your connection or try again later.'],
     rate:['GitHub 暂时限制了请求，请稍后重试。','GitHub request limit reached. Try again later.'],
-    download:['下载失败，当前版本已保留。','Download failed. Your version is unchanged.'],
+    download:['GitHub 下载失败，当前版本已保留。请重新检查更新。','GitHub download failed. Your version is unchanged. Check again to retry.'],
     rejected:['更新包未通过校验，已拒绝安装。','Update verification failed. Nothing was installed.'],
     expired:['版本信息已过期，请重新检查。','The offer expired. Check again.'],
-    interrupted:['更新未完成，已保留原版本。','Update interrupted. Previous version retained.'],
+    interrupted:['更新中断，已保留原版本。请等所有对话窗口加载完毕再试。','Update interrupted. Wait for all chat windows to load and try again. Your version is unchanged.'],
     recovery:['已启用恢复保护，请检查本地安装。','Recovery mode. Check the local installation.'],
     offline:['守护进程未响应，请检查 Prism 是否运行。','No response from the Prism service.'],
   };
   const detail=note(text(...(messages[phase]||messages.idle)));
+  if(base && base!==current)detail.append(' ',text('后台仍为 v'+base+'，热更新只替换界面。','Service v'+base+' is unchanged by UI updates.'));
   detail.setAttribute('role','status');
   const check=button('chip',text('检查更新','Check for updates'),ev=>ui.requestUpdate(ev,'check'),icon('reload',14),text('检查更新','Check for updates'));
   check.disabled=busy;

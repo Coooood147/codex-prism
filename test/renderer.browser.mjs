@@ -224,7 +224,9 @@ test('26.1212 sidebar paints once, honors optical settings and leaves other pane
   const page=await fixture(t,cfg,workspace);
   const paint=(sel='#sidebar')=>page.locator(sel).evaluate(node=>{
     const s=getComputedStyle(node);
-    return [s.backgroundColor,s.backdropFilter,s.transitionDuration,s.backgroundImage!=='none'];
+    const layer=getComputedStyle(node,'::before');
+    const paint=layer.content==='""'?layer:s;
+    return [paint.backgroundColor,paint.backdropFilter,s.transitionDuration,paint.backgroundImage!=='none'];
   });
   await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
   const glass=await paint();
@@ -371,7 +373,7 @@ test('26.1212 probe distinguishes layout failures from intentional opt-outs',asy
   await page.waitForSelector('html[data-codex-prism-docked="1"] main header[data-cp-fixed-title]');
   const inspect=()=>page.evaluate(inspectPrismLayout);
   assert.deepEqual(await inspect(),{sidebar:'workspace',sidebarBlur:true,visibleTitlebars:1,issues:[]});
-  await page.addStyleTag({content:'#root #sidebar{backdrop-filter:none!important}'});
+  await page.addStyleTag({content:'#root #sidebar, #root #sidebar::before{backdrop-filter:none!important}'});
   await page.locator('#root main header').evaluate(h=>h.style.setProperty('right','0px','important'));
   assert.deepEqual((await inspect()).issues,['sidebarBlur','titlebarOverlap']);
   await page.keyboard.press('Alt+Shift+p');
@@ -1188,6 +1190,156 @@ test('the dock persists each motion switch and previews stay local',async t=>{
   assert.equal(await page.evaluate(()=>window.sends),0);
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('.cp-task-flow,#codex-prism-task-island,#codex-prism-mascot-host').count(),0);
+});
+
+test('waking a window places pets at home on the first painted frame',async t=>{
+  const page=await fixture(t,{motionLevel:'smooth',deepSleep:true,mascot:{enabled:true,group:'pair'}});
+  await page.waitForSelector('[data-mascot-id]');
+  await page.waitForTimeout(400);
+  const samples=await page.evaluate(async()=>{
+    const positions=()=>[...document.querySelectorAll('[data-mascot-id]')].map(n=>Math.round(n.getBoundingClientRect().x));
+    const frames=[positions()];
+    for(const value of [true,false]){
+      Object.defineProperty(document,'hidden',{configurable:true,value});
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    for(let i=0;i<5;i++){
+      await new Promise(requestAnimationFrame);
+      frames.push(positions());
+    }
+    return frames;
+  });
+  assert.equal(samples[0].length,2);
+  assert.ok(samples.every(frame=>frame.length===2 && frame.every((x,i)=>Math.abs(x-samples[0][i])<12)),JSON.stringify(samples));
+});
+
+test('sidebar traversal does not measure pets or light the composer on every pointer move',async t=>{
+  const list='<div data-sidebar-navigation-root style="height:280px;overflow:auto">'+
+    '<div class="sidebar-item" data-app-action-sidebar-thread-row><button>Thread</button></div>'.repeat(160)+'</div>';
+  const page=await fixture(t,{...workSettings,reduceCodexMotion:false},html.replace('</aside>',list+'</aside>'));
+  await page.waitForSelector('[data-mascot-id]');
+  await page.waitForSelector('.cp-glass-light',{state:'attached'});
+  const result=await page.evaluate(async()=>{
+    const nav=document.querySelector('[data-sidebar-navigation-root]'),pet=document.getElementById('codex-prism-mascot-host');
+    const box=document.querySelector('[data-composer-surface-variant]');
+    const rect=pet.getBoundingClientRect.bind(pet);
+    let reads=0;
+    pet.getBoundingClientRect=()=>{reads++;return rect()};
+    const frame=()=>new Promise(requestAnimationFrame);
+    const pos=box.getBoundingClientRect();
+    const move=(n,x,y)=>n.dispatchEvent(new PointerEvent('pointermove',{clientX:x,clientY:y,bubbles:true,pointerType:'mouse'}));
+    move(box,pos.x+40,pos.y+20);await frame();await frame();
+    const lit=()=>!!box.querySelector('.cp-glass-light').style.getPropertyValue('--cp-hot');
+    const wasLit=lit();
+    reads=0;
+    for(let i=0;i<120;i++){
+      move(nav.children[i].firstChild,30,100);
+      if(i%20===0){nav.scrollTop+=32;await frame();}
+    }
+    await frame();await frame();
+    return {reads,wasLit,lit:lit(),scrolled:nav.scrollTop};
+  });
+  assert.equal(result.reads,0,JSON.stringify(result));
+  assert.ok(result.wasLit&&!result.lit&&result.scrolled>0,JSON.stringify(result));
+});
+
+test('navigation scroll freezes only the wallpaper, without disturbing the editor',async t=>{
+  const {page,video,update}=await playingPaper(t);
+  const nav=page.locator('aside');
+  await nav.evaluate(n=>n.setAttribute('data-app-action-sidebar-scroll',''));
+  const scroll=()=>nav.dispatchEvent('scroll');
+  await scroll();
+  assert.equal(await video.evaluate(v=>v.paused),true);
+  assert.equal(await page.locator('[data-cp-scrolling]').count(),0);
+  await page.waitForFunction(()=>!document.querySelector('video').paused);
+  await update({freezeOnScroll:false});
+  await scroll();
+  assert.equal(await video.evaluate(v=>v.paused),false);
+});
+
+test('fast thread traversal leaves no lingering highlight on previous rows',async t=>{
+  const page=await threadRows(t);
+  await hostPatch(page,{themeMode:'dark',motionLevel:'smooth',reduceCodexMotion:false});
+  const row=page.locator('#sidebar .sidebar-item').first();
+  await row.locator('.thread-title').hover();
+  await page.waitForTimeout(300);
+  await page.mouse.move(500,400);
+  assert.equal(await row.evaluate(n=>getComputedStyle(n).backgroundColor),transparent);
+});
+
+test('cached sidebar surfaces cannot steal glass or shift fixed popovers',async t=>{
+  const page=await fixture(t,{themeMode:'dark',wallpaper:{enabled:true,scene:'aurora',panelAlpha:56}},workspace);
+  const metrics=()=>page.locator('#sidebar').evaluate(side=>{
+    const pop=side.querySelector('#pop').getBoundingClientRect();
+    const layers=[side,...side.querySelectorAll('*')].filter(n=>n.checkVisibility()).flatMap(n=>
+      [null,'::before','::after'].map(p=>getComputedStyle(n,p)).filter(s=>s.backdropFilter.includes('blur(18px)')));
+    return [layers.length,Math.round(pop.y),Math.round(innerWidth-pop.right)];
+  });
+  await page.locator('#sidebar').evaluate(side=>side.insertAdjacentHTML('beforeend',
+    '<div hidden data-app-shell-left-panel-appearance><div data-sidebar-navigation-root></div></div>'+
+    '<div id="pop" style="position:fixed;top:100px;right:10px;width:30px;height:30px"></div>'));
+  assert.deepEqual(await metrics(),[1,100,10]);
+  await page.locator('#sidebar [hidden]').evaluate(el=>el.remove());
+  assert.deepEqual(await metrics(),[1,100,10]);
+  assert.deepEqual((await page.evaluate(inspectPrismLayout)).issues,[]);
+});
+
+test('layout probe catches zero blur, lost tint and a renamed navigation container',async t=>{
+  const page=await fixture(t,{themeMode:'dark',wallpaper:{enabled:true,scene:'aurora',panelAlpha:56}},workspace);
+  const style=await page.addStyleTag({content:'#root #sidebar,#root #sidebar::before {backdrop-filter:blur(0px)!important;background:transparent!important}'});
+  assert.deepEqual((await page.evaluate(inspectPrismLayout)).issues,['sidebarBlur','sidebarTint']);
+  await style.evaluate(n=>n.remove());
+  await page.locator('#sidebar').evaluate(e=>e.outerHTML=e.outerHTML.replaceAll('aside','section'));
+  assert.deepEqual((await page.evaluate(inspectPrismLayout)).issues,['sidebarSurface']);
+});
+
+test('pinned panel follows a hidden then revealed header and ignores transparent cached pages',async t=>{
+  const page=await fixture(t,{keepOpen:true,dockWidth:424,motionLevel:'off'},workspace);
+  await page.setViewportSize({width:1082,height:740});
+  const check=async()=>{
+    await page.waitForFunction(()=>document.querySelector('main header').getBoundingClientRect().right===680,null,{timeout:1800});
+    await page.locator('#root main header button').click({trial:true,timeout:1500});
+    assert.deepEqual((await page.evaluate(inspectPrismLayout)).issues,[]);
+  };
+  await page.keyboard.press('Alt+Shift+p');
+  await check();
+  for(const replace of [false,true]){
+    await page.locator('#root main header').evaluate(h=>{
+      h.hidden=true;
+    });
+    await page.waitForFunction(()=>!document.querySelector('main header[data-cp-fixed-title]'),null,{timeout:1800});
+    if(replace)await page.locator('main header').evaluate(h=>h.replaceWith(h.cloneNode(true)));
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await page.locator('main header').evaluate(h=>h.hidden=false);
+    await check();
+  }
+  await page.locator('#root section').evaluate(n=>{
+    n.style.cssText='opacity:0;pointer-events:none';
+    n.removeAttribute('data-app-shell-active-page'); n.hidden=false;
+  });
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  await check();
+});
+
+test('update card distinguishes local preview from released UI and explains legacy failures',async t=>{
+  const page=await fixture(t,{language:'zh-CN',dockWidth:380,motionLevel:'off'});
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=system]').click();
+  const card=page.locator('.update-card');
+  const report=async(phase,extra={})=>{
+    await page.evaluate(s=>window.__codexPrismUpdateState(s),{current:BASE_VERSION,phase,...extra});
+    assert.equal(await card.evaluate(c=>c.scrollWidth<=c.clientWidth+1),true);
+    return card.innerText();
+  };
+  const local=await report('current',{published:'0.2.2',base:BASE_VERSION});
+  assert.match(local,/本机.*高于.*0\.2\.2/);
+  assert.doesNotMatch(local,/正在使用最新正式版/);
+  for(const [phase,re] of [['timeout',/超时/],['denied',/拒绝/],['network',/GitHub/],['rate',/限制/],['download',/下载/]]){
+    assert.match(await report(phase),re);
+    assert.equal(await card.getByRole('button',{name:'检查更新'}).isEnabled(),true);
+  }
+  assert.match(await report('installed',{base:'0.2.0'}),/后台.*0\.2\.0/);
+  assert.doesNotMatch(await report('current'),/undefined|null/);
 });
 
 test('hidden windows release renderers, restore once and respect the opt-out',async t=>{

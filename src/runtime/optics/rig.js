@@ -4129,7 +4129,11 @@ const mascotRig = (function (G) {
     };
     const onApproach = () => { if (yieldMode !== 'peek' && !sbYield && (dozing || nowMs() - lastActivityAt >= 1000)) markActivity(); };
     regEvs(hostEl, [['pointerenter', onApproach, { passive: true }], ['pointermove', onApproach, { passive: true }]]);
-    const onSbPointer = (evt) => { if (!disposed) setSbYield(isPtOverScrollBottom(evt?.clientX, evt?.clientY)); };
+    const onSbPointer = (evt) => {
+      // A sidebar hit cannot be the conversation's scroll-to-bottom button.
+      if (!disposed) setSbYield(!evt.target?.closest?.('[data-sidebar-navigation-root]') &&
+        isPtOverScrollBottom(evt.clientX, evt.clientY));
+    };
     const clearSbYield = () => { if (!disposed) setSbYield(false); };
     regEvs(doc, [['pointermove', onSbPointer, { passive: true }], ['pointerdown', onSbPointer, { passive: true }], ['pointerleave', clearSbYield, { passive: true }]]);
     regEvs(win, [['blur', clearSbYield, { passive: true }]]);

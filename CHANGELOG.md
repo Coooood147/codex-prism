@@ -1,5 +1,62 @@
 # 更新日志 · Changelog
 
+## [v0.2.3](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.3) · 2026-12-15
+
+**v0.2.0、v0.2.1、v0.2.2 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.3** 并确认。之前已热更新过的用户也可继续升级，无需手动下载 JSON。
+
+### 界面更新
+
+- **左侧栏**　划过列表时跳过桌宠位置测量和输入框光效更新。对话高亮短暂淡入，移开后立即清除。开启「滚动冻结壁纸」时，左栏滚动也会暂停视频壁纸。
+- **桌宠**　从后台深度休眠恢复时，先把伙伴放到编队位置，再开启行走过渡。保留拖动、编队和休眠节能。
+- **布局**　隐藏的旧侧栏不再挤掉当前导航的磨砂。新版侧栏单独绘制背景，避免改变固定浮层的位置。固定面板持续跟踪延迟显示的标题栏，并忽略透明缓存页。
+- **更新提示**　补充网络、下载和回退提示。检查更新仍由用户手动发起，安装前需确认并通过签名校验。
+
+### 完整包新增功能
+
+- **更新服务**　区分本机版本领先、连接超时和访问被拒。手动检查或确认下载时，遇到 HTTP 502、503、504 且服务器未指定重试时间，会在原超时内最多重试一次。
+- **完整包工具**　兼容检查覆盖主窗口和独立对话窗口，检查无效模糊、缺失底色和未知侧栏结构。修复通过 Windows 联接目录运行文件检查时静默跳过的问题。
+
+界面热更新不替换后台或命令行工具。v0.2.2 的旧版检查工具不识别独立磨砂层，更新界面后可能误报 `sidebarBlur`。请使用对应版本完整包中的检查工具复核。
+
+### 热更新与回退
+
+先完成正在进行的壁纸导入。确认更新后，Prism 会验证签名、版本和文件清单，再切换主窗口和独立对话窗口。看到界面版本 **v0.2.3** 即完成。设置和壁纸保留，后台仍显示原版本。
+
+可以在同一面板离线回退一次，恢复更新前的界面。若面板无法打开，在原安装目录运行 `npm.cmd run update:reset` 可备份更新缓存并恢复该安装包自带的界面。
+
+### 首次安装或完整升级
+
+首次安装、v0.1.x 及更早版本，或需要新版后台和诊断工具时，请下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.3/Codex-Prism-v0.2.3-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.3/SHA256SUMS.txt)）。适用于 Windows 版 Codex Desktop（MSIX），需要 Node.js 22 或更高版本。
+
+解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　仅在原仓库的 `main` 分支且 `git status --short` 没有输出时使用以下方式。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.2.3
+npm.cmd run stop
+git merge --ff-only v0.2.3
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。请保留新安装目录，不要从旧目录再次卸载。
+
+### English
+
+Smoother sidebar hover and scrolling, stable companion placement after wake, and better pinned Dock alignment when a header reappears. Sidebar glass now renders on a separate layer to keep popovers in place.
+
+On v0.2.0, v0.2.1 or v0.2.2, press **Alt + Shift + P → System → Live UI updates → Check for updates**, choose **Install v0.2.3** and confirm. Existing settings and wallpapers stay in place. You can restore the previous UI once offline.
+
+New installations, earlier versions, network retries, detailed error reporting and multi-window diagnostics require the full Windows ZIP. The v0.2.2 probe can report a false `sidebarBlur` warning after a live UI update.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.2.3/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.2.3/README.md) · [对比 v0.2.2](https://github.com/XiGuaOhh/codex-prism/compare/v0.2.2...v0.2.3)
+
 ## [v0.2.2](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.2) · 2026-12-15
 
 **v0.2.0 和 v0.2.1 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.2** 并确认。已经从 v0.2.0 热更新到 v0.2.1 的用户也可继续升级，无需重装或手动下载 JSON。

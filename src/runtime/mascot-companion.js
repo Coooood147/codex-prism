@@ -9,10 +9,12 @@ function petLineup(pet) {
 }
 function mountMascotCompanion() {
   let stage, anchor, rig, sleepOnIdle, habitat, lastType = 0;
+  let placementFrame;
   let previewTimer, preview, live='idle', station='';
   const species = { cat: 'k', clawd: 'c', whale: 'w', dragon: 'd' };
   const camps = { cat: 'gemini', clawd: 'claude', whale: 'deepseek', dragon: 'gpt' };
   function release() {
+    cancelAnimationFrame(placementFrame);
     clearTimeout(previewTimer);
     preview=null; live='idle';station='';
     rig?.dispose();
@@ -77,6 +79,12 @@ function mountMascotCompanion() {
       stage = doc.createElement('div');
       stage.id = 'codex-prism-mascot-host';
       stage.className = 'cp-dual-stage';
+      // Layout reads can commit the left origin before the rig assigns its
+      // home transforms. Give the positions one paint before enabling walks.
+      stage.setAttribute('data-cp-placing','');
+      placementFrame=requestAnimationFrame(()=>{
+        placementFrame=requestAnimationFrame(()=>stage.removeAttribute('data-cp-placing'));
+      });
       if (getComputedStyle(anchor).position === 'static') anchor.setAttribute('data-cp-stage-parent', '');
       anchor.append(stage);
     }

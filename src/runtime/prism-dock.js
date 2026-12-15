@@ -44,23 +44,47 @@ function mountPrismDock() {
     },
   };
   const observer = new ResizeObserver(schedulePosition);
+  const watchedBars=new Set();
+  const visibility=new MutationObserver(schedulePosition);
+  const visibilityAttrs=['hidden','aria-hidden','inert','class','style','data-app-shell-active-page'];
+  function watchBars(bars) {
+    // A hidden bar may return without a route event. Keep its size observer
+    // alive and watch visibility on its ancestor path, not the chat subtree.
+    for (const bar of watchedBars) if (!bars.includes(bar)) {
+      observer.unobserve(bar);
+      watchedBars.delete(bar);
+    }
+    visibility.disconnect();
+    const parents=new Set();
+    for (const bar of bars) {
+      if (!watchedBars.has(bar)) { watchedBars.add(bar);observer.observe(bar); }
+      for(let n=bar;n && n!==doc.body && !parents.has(n);n=n.parentElement){
+        parents.add(n);
+        visibility.observe(n,{attributes:true,attributeFilter:visibilityAttrs});
+        if(n.hasAttribute('data-app-shell-workspace-row'))break;
+      }
+    }
+  }
+  listen(doc,'transitionend',event=>{
+    if (event.propertyName==='opacity' && [...watchedBars].some(bar=>event.target.contains(bar))) schedulePosition();
+  },{capture:true,passive:true});
   function syncPosition() {
     positionId=0;
     if (disposed) return;
     const wco=navigator.windowControlsOverlay;
     const cap=wco?.visible ? wco.getTitlebarAreaRect() : null;
     // Codex keeps inactive pages before the live header in the workspace.
-    const bar=[...doc.querySelectorAll(titlebarSel)].find(node=>{
-      if (inactiveSurface(node) || !node.checkVisibility({visibilityProperty:true})) return false;
+    const bars=[...doc.querySelectorAll(titlebarSel)];
+    watchBars(bars);
+    const bar=bars.find(node=>{
+      if (inactiveSurface(node) || !node.checkVisibility({visibilityProperty:true,opacityProperty:true})) return false;
       const r=node.getBoundingClientRect();
       return r.width>0 && r.height>0 && r.bottom>0 && r.top<innerHeight && r.right>0 && r.left<innerWidth;
     });
     if (bar!==titlebar) {
       titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');
       titlebar?.removeAttribute('data-cp-fixed-title');
-      observer.disconnect();
       titlebar=bar;
-      if (bar) observer.observe(bar);
     }
     const r=bar?.getBoundingClientRect();
     const safe=r && r.top>=0 && r.top<16 && r.height>0 && r.height<=80;
@@ -316,6 +340,7 @@ function mountPrismDock() {
     },
     destroy() {
       clearTimeout(updateTimer); clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
+      visibility.disconnect(); watchedBars.clear();
       observer.disconnect(); titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');
       titlebar?.removeAttribute('data-cp-fixed-title');
       host.remove();

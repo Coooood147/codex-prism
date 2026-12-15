@@ -19,11 +19,11 @@
 
 ---
 
-## Get v0.2.2
+## Get v0.2.3
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.2/Codex-Prism-v0.2.2-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.2)
+[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.3/Codex-Prism-v0.2.3-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.3)
 
-**On v0.2.0 or v0.2.1**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.2.2** and confirm. This fixes sidebar hover, selection, wallpaper blur and pinned panel placement on Codex Desktop 26.1212. Your installed service stays at its current version. The same card offers one offline rollback.
+**On v0.2.0, v0.2.1 or v0.2.2**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.2.3** and confirm. This improves sidebar scrolling and hover, keeps companions in place after wake and fixes pinned panel overlap. Settings and wallpapers are preserved. The same card offers one offline rollback.
 
 **New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
 
@@ -113,7 +113,7 @@ Prism uses current-turn status markers, short activity labels and accessibility 
 | --- | --- |
 | Render on demand | After about 4.8 seconds without interaction, rest idle pets and decorations in place. Pointer, keyboard or task activity wakes them. |
 | Adaptive video rate | Spectrum uses one 1080p player and switches between 30 fps for reading and 60 fps for interaction at one-second fragment boundaries. Playback speed stays constant. |
-| Freeze while scrolling | Hold the current video frame while scrolling through a thread. Scrolling inside the editor alone does not trigger this. |
+| Freeze while scrolling | Hold the current video frame while scrolling through a thread or the sidebar. Scrolling inside the editor alone does not trigger this. |
 | Save power on blur | Pause video and decorations while the window is unfocused. Task status stays visible. To keep playing on blur, also turn off **Gallery → Pause video on blur**. |
 | Prioritize typing | Hold video and defer new glass maps during input and IME composition. Resume about 300 ms after input stops. |
 
@@ -155,7 +155,7 @@ npm run probe
 
 ### Live UI updates
 
-The signed v0.2.2 UI works with both the v0.2.0 and v0.2.1 services. You can update directly from either version. The new sidebar and header checks in `npm run probe` require the full v0.2.2 installation.
+You can update directly from v0.2.0 through v0.2.2, including an installation that already received a live UI update. The installed service stays at its original version. Network retries, more detailed error reporting and multi-window diagnostics require the full v0.2.3 installation. The older v0.2.2 probe may report `sidebarBlur` because the new sidebar paints its blur on a separate layer.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.
