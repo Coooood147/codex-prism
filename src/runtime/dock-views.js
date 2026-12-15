@@ -140,6 +140,7 @@ function nativeExportCard(ui) {
   return group;
 }
 function appearanceView(ui) {
+  const usageToggle=(key,label)=>line(label,toggle(label,config[key],on=>patchConfig({[key]:on})));
   const themes = el('div','theme-grid');
   const auto = config.themeMode === 'auto';
   const native = palette() === 'host';
@@ -186,6 +187,17 @@ function appearanceView(ui) {
   return [
     el('section','themes',heading(text('配色方案','Palette'),el('label','mini-switch',follow,toggle(follow,auto,on=>patchConfig({themeMode:on?'auto':mode()})))),themes),
     surfaces,
+    card(heading(text('对话用量','Conversation usage')),
+      usageToggle('contextCapsule',text('上下文胶囊','Context capsule')),
+      usageToggle('cacheHitRate',text('缓存命中率','Cache hit rate')),
+      config.cacheHitRate && segments(text('缓存统计范围','Cache scope'),[
+        ['session',text('会话累计','Session')],['request',text('本次请求','Latest request')]],
+        config.cacheScope,cacheScope=>patchConfig({cacheScope}),'wide'),
+      config.cacheHitRate && note(text('悬停在「缓存」上可对照两项命中率和 token 数。',
+        'Hover over Cache to compare both rates and token counts.')),
+      usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS')),
+      config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。样本不足时显示 —。',
+        'TPS counts output tokens per second between usage reports, including waits. A dash means there is not enough data.'))),
     card(line(el('span','tint-label',autoLabel,tintStrip),
           toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}))),
       autoOn && !config.wallpaper.enabled && note(text('打开壁纸后，强调色会随画面变化。','Enable a wallpaper to sample its colors.')),

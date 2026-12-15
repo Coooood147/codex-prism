@@ -19,11 +19,11 @@
 
 ---
 
-## Get v0.2.3
+## Get v0.3.0
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.3/Codex-Prism-v0.2.3-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.3)
+[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.0/Codex-Prism-v0.3.0-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.0)
 
-**On v0.2.0, v0.2.1 or v0.2.2**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.2.3** and confirm. This improves sidebar scrolling and hover, keeps companions in place after wake and fixes pinned panel overlap. Settings and wallpapers are preserved. The same card offers one offline rollback.
+**On v0.2.0 through v0.2.3**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.0** and confirm. The context capsule, cache comparison and output speed display are all available through this update. Settings and wallpapers are preserved. The same card offers one offline rollback.
 
 **New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
 
@@ -85,6 +85,14 @@ Color sampling uses a local 40 × 28 thumbnail or one decoded video frame. The r
 - While you type, the editor keeps the current line visible. Scrolling back to review the draft leaves the viewport where you put it.
 - Send, model selection and reasoning effort share the current accent. Hover the context ring to see a usage bar. It turns amber at 80% and red at 92%. Panel and option animations respect reduced motion.
 - Up to six images fit side by side at standard widths. Smaller windows keep horizontal scrolling and bring new previews into view. The remove button sits inside the top right corner of each preview.
+
+### Conversation usage
+
+Under **Alt + Shift + P → Appearance → Conversation usage**, toggle the context capsule, cache hit rate and output speed separately. All three start enabled. The capsule sits beside the native context ring or below the controls in a narrow window.
+
+Context follows the ring's used percentage. Cache defaults to **Session**, dividing cached input tokens by total input tokens across the current conversation. Select **Latest request** for the most recent call. Hover or focus Cache to compare both percentages and exact token counts. Press Esc to dismiss.
+
+TPS divides the increase in cumulative output tokens by the seconds between two usage reports in the same turn, including tools and waits. A dash indicates missing or insufficient samples. The display uses numeric reports already delivered to this window and matches them to the active conversation. It keeps samples in memory, reads no chat text or session files, and makes no additional requests.
 
 ## Task feedback and rendering
 
@@ -155,7 +163,7 @@ npm run probe
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.2.2, including an installation that already received a live UI update. The installed service stays at its original version. Network retries, more detailed error reporting and multi-window diagnostics require the full v0.2.3 installation. The older v0.2.2 probe may report `sidebarBlur` because the new sidebar paints its blur on a separate layer.
+You can update directly from v0.2.0 through v0.2.3, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.

@@ -695,6 +695,168 @@ test('soft wrapping Chinese text keeps the whole second line visible alongside a
   assert.ok(result.overflow===0 && result.offset>=19 && result.bottom<=.5 && result.height<=14.5,JSON.stringify(result));
 });
 
+async function usageFixture(t) {
+  const page=await fixture(t,{language:'zh-CN',intensity:0,liquidGlass:false,motionLevel:'off'});
+  await page.evaluate(()=>{
+    document.querySelector('aside').innerHTML='<div data-app-action-sidebar-thread-id="local:one" data-app-action-sidebar-thread-selected="true" data-app-action-sidebar-thread-host-id="local"></div>';
+    const box=document.querySelector('[data-composer-surface-variant]');
+    box.insertAdjacentHTML('beforeend',`<div data-composer-body style="position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;height:36px">
+       <div data-composer-leading-controls><button style="width:98px">Attach</button></div>
+       <div data-composer-trailing-controls style="display:flex;gap:6px;align-items:center">
+       <span id="ring" aria-label="上下文用量：63%" style="width:16px;height:16px"><svg width="16" height="16"><circle cx="8" cy="8" r="6" stroke-dasharray="15 4"/></svg></span>
+       <button data-selected-reasoning-effort style="width:110px">Model</button><button id="send">Send</button>
+       </div></div>`);
+    window.report=({id='one',key='a',total=100,input=1000,cached=760,sessionInput=input,sessionCached=cached,
+      origin=location.origin,hostId='local',method='thread/tokenUsage/updated',source=true}={})=>{
+      const data={type:'mcp-notification',method,hostId,params:{threadId:id,turnId:key,
+        tokenUsage:{total:{outputTokens:total,inputTokens:sessionInput,cachedInputTokens:sessionCached},
+          last:{inputTokens:input,cachedInputTokens:cached}}}};
+      window.dispatchEvent(new MessageEvent('message',{source:source?window:null,origin,data}));
+    };
+  });
+  await page.waitForSelector('.cp-usage[data-cp-stats="inline"]',{timeout:2500});
+  return page;
+}
+test('Usage capsule scopes metrics to the active thread, handles missing counters and samples output over time',async t=>{
+  const page=await usageFixture(t);
+  const values=()=>page.locator('.cp-usage b').allTextContents();
+  assert.deepEqual(await values(),['—','—','63%']);
+  await page.evaluate(()=>{
+    report({id:'other'});report({source:false});report({hostId:'remote'});report({origin:'https://example.invalid'});
+  });
+  await page.waitForTimeout(75);
+  assert.deepEqual(await values(),['—','—','63%']);
+  await page.evaluate(()=>{
+    let delta=0;
+    window.tick=(ms)=>{delta+=ms;};
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>delta});
+    report();tick(1000);report();tick(1000);report({total:184,cached:920});
+    delete performance.now;
+    document.querySelector('#ring').setAttribute('aria-label','Context usage: 93%');
+  });
+  await page.waitForSelector('.cp-usage[data-cp-band="high"]',{timeout:1500});
+  assert.deepEqual(await values(),['92%','42.0','93%']);
+  await page.evaluate(()=>report({key:'b',total:220,cached:0}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='0%');
+  assert.deepEqual(await values(),['0%','—','93%']);
+  await page.evaluate(()=>report({key:'c',input:0,cached:500,total:null}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='—');
+  assert.deepEqual(await values(),['—','—','93%']);
+  await page.evaluate(()=>report());
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  await page.evaluate(()=>document.querySelector('aside div').dataset.appActionSidebarThreadSelected='false');
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='—');
+  await page.evaluate(()=>{
+    const key=document.createElement('div');
+    key.dataset.contentSearchTurnKey='detached';
+    document.querySelector('main').prepend(key);
+    report({id:'two',key:'detached',cached:850});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='85%');
+  await page.evaluate(()=>report({id:'two',key:'detached',method:'turn/started'}));
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>r())));
+  assert.deepEqual(await values(),['85%','—','93%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('.cp-usage').count(),0);
+});
+test('Cache scope compares exact request and session inputs, refreshes on hover and keeps the total between turns',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  const cache=page.locator('.cp-usage-cache');
+  const panel=page.locator('#codex-prism-cache-details');
+  const waitRate=value=>page.waitForFunction(v=>document.querySelector('.cp-usage-cache b')?.textContent===v,value);
+  await page.evaluate(()=>report({input:1000,cached:100,sessionInput:20000,sessionCached:18100}));
+  await waitRate('90.5%');
+  await cache.hover();
+  await panel.waitFor({state:'visible'});
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','10%']);
+  assert.deepEqual(await panel.locator('.cp-cache-tokens').allTextContents(),['18,100 / 20,000','100 / 1,000']);
+  assert.equal(await panel.locator('[data-current] > span:first-child').innerText(),'会话累计');
+  const above=await panel.boundingBox(), target=await cache.boundingBox();
+  assert.ok(above.y>=0 && above.y+above.height<=target.y);
+  await page.evaluate(()=>report({input:2000,cached:200,sessionInput:40000,sessionCached:36200}));
+  await page.waitForFunction(()=>document.querySelector('.cp-cache-tokens')?.textContent==='36,200 / 40,000');
+  await panel.hover();
+  await page.keyboard.press('Escape');
+  await panel.waitFor({state:'detached'});
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  const picker=page.getByRole('group',{name:'缓存统计范围'});
+  assert.equal(await picker.getByRole('button',{name:'会话累计'}).getAttribute('aria-pressed'),'true');
+  await picker.getByRole('button',{name:'本次请求'}).click();
+  await waitRate('10%');
+  await page.keyboard.press('Alt+Shift+p');
+  await page.setViewportSize({width:690,height:610});
+  await page.waitForSelector('.cp-usage[data-cp-stats="row"]');
+  await cache.focus();
+  await panel.waitFor({state:'visible'});
+  const rect=await panel.boundingBox();
+  assert.ok(rect.x>=0 && rect.x+rect.width<=690 && rect.y>=0 && rect.y+rect.height<=610);
+  assert.ok(rect.y+rect.height<=(await page.locator('[data-selected-reasoning-effort]').boundingBox()).y);
+  assert.equal(await panel.locator('[data-current] > span:first-child').innerText(),'本次请求');
+  await page.evaluate(()=>report({method:'turn/started',key:'next'}));
+  await waitRate('—');
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','—']);
+  await page.evaluate(()=>report({key:'next',sessionInput:100,sessionCached:200,input:100,cached:0}));
+  await waitRate('0%');
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['—','0%']);
+  await page.evaluate(()=>document.querySelector('aside div').dataset.appActionSidebarThreadSelected='false');
+  await panel.waitFor({state:'detached'});
+  await waitRate('—');
+});
+test('Cache scope never substitutes a request for an unavailable session and disposes its tooltip',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>report({sessionInput:null,sessionCached:null}));
+  const cache=page.locator('.cp-usage-cache');
+  await cache.hover();
+  const panel=page.locator('#codex-prism-cache-details');
+  await panel.waitFor({state:'visible'});
+  assert.equal(await cache.locator('b').innerText(),'—');
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['—','76%']);
+  await page.mouse.move(1,1);
+  await panel.waitFor({state:'detached'});
+  await cache.hover();
+  await panel.waitFor({state:'visible'});
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await panel.count(),0);
+});
+test('Usage capsule leaves the ring and actions interactive, wraps below narrow controls and honors all switches',async t=>{
+  const page=await usageFixture(t);
+  const assertClear=async()=>{
+    const items=await page.evaluate(()=>{
+      const bar=document.querySelector('.cp-usage').getBoundingClientRect();
+      const box=document.querySelector('[data-composer-surface-variant]').getBoundingClientRect();
+      return [bar.left>=box.left,bar.right<=box.right,bar.bottom<=box.bottom,
+        document.querySelector('.cp-usage').contains(document.elementFromPoint(bar.left+bar.width/2,bar.top+bar.height/2)),
+        ...Array.from(document.querySelectorAll('#ring,[data-composer-leading-controls] button,[data-selected-reasoning-effort],#send'),n=>{
+          const r=n.getBoundingClientRect();
+          return (bar.right<=r.left||bar.left>=r.right||bar.top>=r.bottom||bar.bottom<=r.top) &&
+            n.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })];
+    });
+    assert.deepEqual(items,items.map(()=>true));
+  };
+  await assertClear();
+  await page.setViewportSize({width:690,height:610});
+  await page.waitForSelector('.cp-usage[data-cp-stats="row"]',{timeout:2500});
+  await assertClear();
+  await page.setViewportSize({width:1350,height:780});
+  await page.waitForSelector('.cp-usage[data-cp-stats="inline"]',{timeout:2500});
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  for(const [label,name] of [['缓存命中率','cache'],['上下文胶囊','context'],['输出速度 · TPS','speed']]){
+    await page.getByRole('switch',{name:label,exact:true}).click();
+    await page.locator('.cp-usage-'+name).waitFor({state:'detached',timeout:1500});
+  }
+  assert.equal(await page.locator('.cp-usage').count(),0);
+  await page.getByRole('switch',{name:'上下文胶囊',exact:true}).click();
+  await page.waitForSelector('.cp-usage-context');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
+});
+
 async function controls(t) {
   const page=await fixture(t,{intensity:0,darkPalette:'warm'});
   await page.evaluate(()=>{
@@ -2185,14 +2347,70 @@ if(previousCompiler) test('26.1212 sidebar and dock update and roll back on the 
   assert.deepEqual(await page.evaluate(inspectPrismLayout),original);
 });
 
+test('Usage switches and cache scope sync on an old UI host, survive rollback and migrate only display preferences',async t=>{
+  const cfg=normalizeConfig({language:'zh-CN',motionLevel:'off',mascot:{enabled:false}});
+  const legacy={...cfg};
+  for(const key of ['cacheHitRate','outputTps','contextCapsule','cacheScope'])delete legacy[key];
+  const ui={version:BASE_VERSION,files:uiSources()};
+  const old=previousCompiler && previousCompiler.BASE_VERSION.startsWith('0.2.') ? previousCompiler : null;
+  const preview=old ? old.compileRuntimeBundle(legacy,ui).script :
+    compileRuntimeBundle(cfg,ui).script.replace('const initial = '+JSON.stringify(cfg)+';',()=> 'const initial = '+JSON.stringify(legacy)+';');
+  const ctx=await browser.newContext();
+  t.after(()=>ctx.close());
+  await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+  const pages=await Promise.all([ctx.newPage(),ctx.newPage()]);
+  const [main,second]=pages;
+  const open=async (p,source)=>{
+    await p.evaluate(src=>{
+      window.patches=[];
+      window.__codexPrismHostCall=raw=>{
+        const message=JSON.parse(raw);
+        if(message.type==='patchConfig')window.patches.push(message.patch);
+      };
+      Function('location',src)({protocol:'app:',host:'-',pathname:location.pathname,search:''});
+    },source);
+    await p.waitForSelector('#codex-prism-dock-host',{state:'attached'});
+    await p.keyboard.press('Alt+Shift+p');
+    await p.locator('[data-tab=appearance]').click();
+  };
+  for(const [index,p] of pages.entries()){
+    p.setDefaultTimeout(4500);
+    await p.goto('https://prism.invalid/'+(index?'detached-window':'index')+'.html');
+    await open(p,preview);
+  }
+  const toggle=(p,name)=>p.getByRole('switch',{name,exact:true});
+  const prefs={cacheHitRate:false,contextCapsule:true,outputTps:true,cacheScope:'request'};
+  await main.getByRole('button',{name:'本次请求',exact:true}).click();
+  await second.locator('[aria-label="本次请求"][aria-pressed="true"]').waitFor({state:'attached'});
+  await toggle(main,'缓存命中率').click();
+  await second.locator('[aria-label="缓存命中率"][aria-checked="false"]').waitFor({state:'attached'});
+  assert.deepEqual(await main.evaluate(()=>window.patches),[]);
+  assert.deepEqual(await main.evaluate(()=>JSON.parse(localStorage.getItem('codex-prism:usage-v1'))),prefs);
+  if(old){
+    await open(main,old.compileRuntimeBundle(legacy).script);
+    assert.equal(await toggle(main,'缓存命中率').count(),0);
+  }
+  await main.reload();
+  await open(main,preview);
+  assert.equal(await toggle(main,'缓存命中率').getAttribute('aria-checked'),'false');
+  await main.evaluate(()=>localStorage.setItem('codex-prism:usage-v1',JSON.stringify({
+    ...JSON.parse(localStorage.getItem('codex-prism:usage-v1')),enabled:false,outputTokens:42})));
+  await main.reload();
+  await open(main,compileRuntimeBundle(cfg).script);
+  assert.equal(await toggle(main,'缓存命中率').getAttribute('aria-checked'),'false');
+  await toggle(main,'上下文胶囊').click();
+  assert.deepEqual(await main.evaluate(()=>window.patches),[{...prefs,contextCapsule:false}]);
+  assert.equal(await main.evaluate(()=>localStorage.getItem('codex-prism:usage-v1')),null);
+});
+
 test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollback and full installation',async t=>{
   const cfg=normalizeConfig({language:'zh-CN',themeMode:'dark',motionLevel:'off',
     mascot:{species:'dragon',group:'solo',enabled:true,winter:true}});
   const legacy=structuredClone(cfg);
-  for(const k of ['dotBackground','immersiveTitle','titleStyle'])delete legacy[k];
+  for(const k of ['dotBackground','immersiveTitle','titleStyle','contextCapsule','cacheHitRate','outputTps','cacheScope'])delete legacy[k];
   for(const k of ['customTeam','lineup','winterPets','snow'])delete legacy.mascot[k];
   // CI can supply an unpacked v0.2.0 ZIP. A plain checkout exercises the
-  // same renderer entry points with the seven extra settings removed.
+  // same renderer entry points without the newer settings.
   const compiler=previousCompiler?.BASE_VERSION==='0.2.0' ? previousCompiler : null;
   const update={version:BASE_VERSION,files:uiSources()};
   const script=compiler ? compiler.compileRuntimeBundle(legacy,update).script :

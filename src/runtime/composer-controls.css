@@ -128,10 +128,65 @@ html[data-codex-prism-enabled="1"][data-codex-prism-reduce-codex-motion="1"] #ro
   transition-duration:0s!important;
 }
 
-html[data-codex-prism-enabled="1"] :is([data-cp-context],[data-cp-context-panel]) {
+html[data-codex-prism-enabled="1"] :is([data-cp-context],[data-cp-context-panel],.cp-usage) {
   --cp-load:var(--cp-tint);
-  &[data-cp-context="near"], &[data-cp-context-panel="near"] { --cp-load:light-dark(#914e0d,#f6bb72); }
-  &[data-cp-context="high"], &[data-cp-context-panel="high"] { --cp-load:light-dark(#b32e48,#ff97a3); }
+  &[data-cp-context="near"], &[data-cp-context-panel="near"], &[data-cp-band="near"] { --cp-load:light-dark(#914e0d,#f6bb72); }
+  &[data-cp-context="high"], &[data-cp-context-panel="high"], &[data-cp-band="high"] { --cp-load:light-dark(#b32e48,#ff97a3); }
+}
+html[data-codex-prism-enabled="1"] [data-composer-surface-variant] .cp-usage {
+  display:flex; align-items:center; flex:none; width:max-content; max-width:calc(100% - 12px);
+  box-sizing:border-box; color:var(--cp-ink); border-radius:999px; padding:2px;
+  font:500 12px/19px system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  white-space:nowrap; user-select:none; cursor:default; direction:ltr;
+  background:color-mix(in srgb,var(--cp-ink) 4%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cp-ink) 9%,transparent);
+  /* Above the native composer body (10) and below the caret and rim. */
+  &[data-cp-stats="inline"] { position:absolute; z-index:11; transform:translate(-100%,-50%); }
+  &[data-cp-stats="row"] { position:static; margin:0 auto 8px; flex-wrap:wrap; justify-content:center; border-radius:12px; }
+  & > span { display:inline-flex; align-items:center; gap:4px; padding:0 8px; }
+  & > span > span { color:color-mix(in srgb,currentColor 82%,transparent); }
+  & > span > b { font:inherit; font-weight:620; }
+  & .cp-usage-cache + .cp-usage-speed { position:relative; }
+  & .cp-usage-cache + .cp-usage-speed::before {
+    content:""; position:absolute; left:0; width:1px; height:10px; background:var(--cp-line);
+  }
+  & .cp-usage-context {
+    border-radius:999px; color:color-mix(in oklab,var(--cp-load) 74%,var(--cp-ink));
+    background:linear-gradient(color-mix(in srgb,var(--cp-load) 13%,transparent) 0 0) 0 0 / var(--cp-pct) 100% no-repeat,
+      color-mix(in srgb,var(--cp-load) 7%,transparent);
+  }
+  & .cp-usage-speed > b { min-width:4ch; text-align:right; }
+  & .cp-usage-cache > b { min-width:4.5ch; text-align:center; }
+}
+html[data-codex-prism-enabled="1"] .cp-usage-cache {
+  cursor:help; border-radius:999px;
+  &:is(:hover,:focus-visible,[aria-describedby]) { background:var(--cp-select); }
+  &:focus-visible { outline:2px solid var(--cp-tint); outline-offset:1px; }
+}
+/* A body portal keeps the comparison clear of the scrollable composer. */
+html[data-codex-prism-enabled="1"] #codex-prism-cache-details {
+  position:fixed; z-index:2147483638; box-sizing:border-box; pointer-events:auto;
+  width:min(310px,calc(100vw - 16px)); padding:14px 16px 16px; border-radius:15px;
+  background:var(--cp-float); color:var(--cp-ink); box-shadow:var(--cp-float-shadow);
+  font:500 12px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  text-align:start; direction:ltr; -webkit-app-region:no-drag;
+  &::before { content:""; position:absolute; inset:auto 0 -9px; height:10px; }
+  &[data-side="bottom"]::before { inset:-9px 0 auto; }
+  & .cp-cache-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px; }
+  & .cp-cache-heading strong { font-size:13px; font-weight:650; }
+  & .cp-cache-heading span { font-size:11px; opacity:.72; }
+  & .cp-cache-line {
+    display:flex; align-items:baseline; flex-wrap:wrap; gap:5px 8px; margin-top:12px;
+    --cp-meter:color-mix(in srgb,var(--cp-ink) 50%,transparent);
+  }
+  & .cp-cache-line[data-current] {
+    --cp-meter:var(--cp-tint);
+    & strong { color:color-mix(in oklab,var(--cp-tint) 70%,var(--cp-ink)); }
+  }
+  & .cp-cache-line strong { font-size:13px; font-weight:650; }
+  & .cp-cache-tokens { margin-left:auto; opacity:.85; overflow-wrap:anywhere; }
+  & .cp-cache-track { flex:0 0 100%; height:4px; border-radius:4px; background:var(--cp-line); }
+  & .cp-cache-track i { display:block; height:100%; border-radius:inherit; background:var(--cp-meter); }
 }
 html[data-codex-prism-enabled="1"] [data-cp-context] {
   color:var(--cp-load)!important; border-radius:50%; transition:box-shadow var(--cp-fly) ease;

@@ -35,6 +35,12 @@ function sendHost(payload) {
 function viewPreferences() {
   const key='codex-prism:view-v1';
   const legacy=!Object.hasOwn(initial.mascot,'winterPets');
+  // Keep 0.2.x rollback independent of the 0.2.0 appearance migration.
+  // Persist only display choices. Usage samples never leave the renderer.
+  const usageKey='codex-prism:usage-v1';
+  const switches=['contextCapsule','cacheHitRate','outputTps'];
+  const usageKeys=[...switches,'cacheScope'];
+  const oldUsage=!Object.hasOwn(initial,'cacheScope');
   const topKeys=['dotBackground','immersiveTitle','titleStyle'];
   const petKeys=['customTeam','lineup','winter','winterPets','snow'];
   const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj[k]]));
@@ -53,10 +59,30 @@ function viewPreferences() {
       return select(obj);
     } catch { return null; }
   }
-  let saved=read(), host=initial;
+  function readSwitches() {
+    try {
+      const raw=win.localStorage.getItem(usageKey);
+      if(!raw || raw.length>160)return null;
+      const data=JSON.parse(raw);
+      if(switches.every(k=>typeof data?.[k]==='boolean'))return {
+        ...pick(data,switches),cacheScope:data.cacheScope==='request'?'request':'session'
+      };
+    } catch {}
+    return null;
+  }
+  function clearSwitches(){
+    pending=null;
+    try { win.localStorage.removeItem(usageKey); } catch {}
+  }
+  let saved=read(), pending=readSwitches(), host=initial;
+  const usage=()=>pending || {
+    contextCapsule:host.contextCapsule!==false,cacheHitRate:host.cacheHitRate!==false,
+    outputTps:host.outputTps!==false,cacheScope:host.cacheScope==='request'?'request':'session'
+  };
   const merge=(cfg,view)=>({...cfg,...view,mascot:{...cfg.mascot,...view.mascot}});
   function receive(next) {
     host=next;
+    next={...next,...usage()};
     if(saved)return merge(next,saved);
     if(!legacy)return next;
     return merge(next,{dotBackground:true,immersiveTitle:true,titleStyle:'veil',
@@ -67,16 +93,27 @@ function viewPreferences() {
     try { win.localStorage.removeItem(key); } catch {}
   }
   function reset() {
-    if(sendHost({type:'resetConfig'}))clear();
+    if(sendHost({type:'resetConfig'})){clear();clearSwitches();}
     else dock.offline();
   }
   function save(patch) {
+    if(oldUsage && usageKeys.some(k=>Object.hasOwn(patch,k))){
+      pending=pick(config,usageKeys);
+      try {win.localStorage.setItem(usageKey,JSON.stringify(pending));}
+      catch {dock.toast(text('仅在当前窗口生效','Changes apply to this window only.'));}
+      patch={...patch};
+      for(const k of usageKeys)delete patch[k];
+      if(!Object.keys(patch).length)return;
+    }
+    const migrate=!oldUsage && pending;
+    if(migrate)patch={...patch,...pick(config,usageKeys)};
     if(!legacy){
       // After installing the full build, carry over the hot UI choices on
       // the first explicit save. No writes during startup or host sync.
       const out=saved ? merge(patch,select(config)) : patch;
       if(!sendHost({type:'patchConfig',patch:out}))return dock.offline();
       if(saved)clear();
+      if(migrate)clearSwitches();
       return;
     }
     const out={...patch,mascot:{...patch.mascot}};
@@ -93,13 +130,20 @@ function viewPreferences() {
     if(Object.keys(out).length && !sendHost({type:'patchConfig',patch:out}))dock.offline();
   }
   listen(win,'storage',event=>{
+    if(event.key===usageKey && !disposed){
+      if(!oldUsage && (!pending || event.newValue!==null))return;
+      pending=readSwitches();
+      config={...config,...usage()};
+      applyAll();
+      return;
+    }
     if(event.key!==key || disposed)return;
     if(!legacy){
       // A sibling can reset or migrate first. The daemon broadcast and
       // the storage event arrive independently, in either order.
       if(!saved || event.newValue!==null)return;
       saved=null;
-      config=host;
+      config={...host,...usage()};
     }else{
       saved=read();
       // Do not undo ordinary settings changed since the last host sync.
