@@ -19,11 +19,11 @@
 
 ---
 
-## v0.2.1 下载与升级
+## v0.2.2 下载与升级
 
-[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.1/Codex-Prism-v0.2.1-Windows.zip) · [更新日志、升级与回退](./CHANGELOG.md) · [正式发布页](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.1)
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.2/Codex-Prism-v0.2.2-Windows.zip) · [更新日志、升级与回退](./CHANGELOG.md) · [正式发布页](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.2)
 
-**已安装 v0.2.0**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.1** 并确认。看到界面版本 v0.2.1 即完成升级。原后台仍是 v0.2.0，可在同一位置离线回退一次。
+**已安装 v0.2.0 或 v0.2.1**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.2** 并确认。新版修复了 Codex Desktop 26.1212 的侧栏悬停与选中高亮、壁纸磨砂和固定面板位置。后台保留原版本，可在同一位置离线回退一次。
 
 **首次安装或没有「界面热更新」**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留这个目录和原有壁纸图库。无需先卸载。有本地改动的 Git 用户请先参阅[升级步骤](./CHANGELOG.md)。
 
@@ -153,7 +153,7 @@ npm run probe
 
 ### 界面热更新
 
-支持从 v0.2.0 热更新到 v0.2.1。请勿手动导入签名界面包或替换缓存。
+v0.2.0 和 v0.2.1 均可直接热更新到 v0.2.2，无需手动下载或导入签名界面包。`npm run probe` 新增的侧栏和标题栏检查随 v0.2.2 完整包提供。
 
 1. 按 **Alt + Shift + P**，进入 **系统 → 界面热更新**。点击 **检查更新** 才会请求 [项目的正式发布版本](https://github.com/XiGuaOhh/codex-prism/releases)。启动、打开面板和空闲时都不会自动检查。
 2. 核对版本和大小，选择更新并确认。确认后，守护进程下载界面包，验证维护者签名、版本和文件列表，再在已连接的主窗口、独立对话窗口切换。无需关闭 Codex。壁纸可能短暂重新载入。请先完成壁纸导入。
@@ -161,7 +161,7 @@ npm run probe
 
 检查和下载通过 HTTPS 访问 GitHub 及其发布附件域名。请求不携带聊天内容、个人配置、壁纸、账户令牌或设备标识。GitHub 可见常规网络信息，例如 IP 地址。签名用于验证来源，界面脚本仍具备在客户端窗口中运行代码的能力。仅安装信任的版本。更新缓存位于 `%USERPROFILE%\.codex-prism\ui-update.json`。校验失败时拒绝加载，完整安装版本变化后旧缓存失效。
 
-热更新只覆盖与现有后台兼容的界面脚本和样式。v0.2.0 后台继续管理原有配置。新增的 Dot 背景、标题栏、编队和冬装偏好保存在当前设备的 Prism 专用窗口存储键 `codex-prism:view-v1`，与互动进度分开。窗口存储不可用时仅本窗口生效。改用 v0.2.1 完整包后，在面板首次保存设置时一并迁入配置文件。需要更换后台、依赖、资源或安装入口的更新仍需完整安装。维护者可参阅[发布流程](./UPDATES.md)。
+热更新只覆盖与现有后台兼容的界面脚本和样式。v0.2.0 后台继续管理原有配置。新增的 Dot 背景、标题栏、编队和冬装偏好保存在当前设备的 Prism 专用窗口存储键 `codex-prism:view-v1`，与互动进度分开。窗口存储不可用时仅本窗口生效。改用 v0.2.1 或更高版本的完整包后，在面板首次保存设置时一并迁入配置文件。需要更换后台、依赖、资源或安装入口的更新仍需完整安装。维护者可参阅[发布流程](./UPDATES.md)。
 
 ### 卸载与还原
 

@@ -23,6 +23,32 @@ const OPTIONAL_SELECTORS = Object.freeze({
   prismMascotHost: '#codex-prism-mascot-host',
 });
 
+// Run in the renderer without collecting content. A collapsed sidebar and
+// an unpinned dock are both valid, including in detached chat windows.
+export function inspectPrismLayout() {
+  const flags = document.documentElement.dataset;
+  const visible = selector => [...document.querySelectorAll(selector)].filter(node =>
+    !node.closest('[hidden],[data-app-shell-active-page="false"]') &&
+    node.checkVisibility({ visibilityProperty: true }) && node.offsetWidth && node.offsetHeight);
+  const [legacy] = visible('#root [data-app-shell-left-panel-appearance]');
+  const [aside] = visible('#root [data-app-shell-workspace-row] > aside:has([data-sidebar-navigation-root])');
+  const side = legacy || aside;
+  const sidebarBlur = side ? getComputedStyle(side).backdropFilter.includes('blur(') : null;
+  const bars = visible('#root header[data-app-shell-titlebar="true"]');
+  const issues = [];
+  if (flags.codexPrismEnabled === '1' && flags.codexPrismWallpaper === '1') {
+    if (!side && visible('#root [data-app-shell-sidebar-open="true"] [data-app-shell-workspace-row] > aside').length)
+      issues.push('sidebarSurface');
+    if (sidebarBlur === false && flags.codexPrismPerfMode !== 'performance') issues.push('sidebarBlur');
+  }
+  if (flags.codexPrismDocked === '1' && bars.some(bar => {
+    const row = bar.closest('[data-app-shell-workspace-row]');
+    const r = bar.getBoundingClientRect();
+    return row && r.top >= 20 && r.right > row.getBoundingClientRect().right + 1;
+  })) issues.push('titlebarOverlap');
+  return { sidebar: legacy ? 'legacy' : aside ? 'workspace' : null, sidebarBlur, visibleTitlebars: bars.length, issues };
+}
+
 export async function probeCodexCompat({ port = null } = {}) {
   let targetPort = port;
   if (!targetPort) {
@@ -54,6 +80,7 @@ export async function probeCodexCompat({ port = null } = {}) {
         theme: document.documentElement.getAttribute('data-theme'),
         windowType: document.documentElement.getAttribute('data-codex-window-type'),
         prismVersion: window.__codexPrismVersion || null,
+        layout: (${inspectPrismLayout.toString()})(),
         required: check(${JSON.stringify(REQUIRED_SELECTORS)}),
         optional: check(${JSON.stringify(OPTIONAL_SELECTORS)}),
       };
@@ -63,12 +90,13 @@ export async function probeCodexCompat({ port = null } = {}) {
       .filter(([, cnt]) => cnt <= 0)
       .map(([k]) => k);
     return {
-      ok: missingRequired.length === 0,
+      ok: missingRequired.length === 0 && res.layout.issues.length === 0,
       port: targetPort,
       pageId: page.id,
       theme: res.theme,
       windowType: res.windowType,
       prismVersion: res.prismVersion,
+      layout: res.layout,
       required: res.required,
       optional: res.optional,
       missingRequired,

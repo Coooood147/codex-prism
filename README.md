@@ -19,11 +19,11 @@
 
 ---
 
-## Get v0.2.1
+## Get v0.2.2
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.1/Codex-Prism-v0.2.1-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.1)
+[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.2/Codex-Prism-v0.2.2-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.2)
 
-**On v0.2.0**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.2.1** and confirm. The UI updates to v0.2.1 while the installed service stays at v0.2.0. The same card offers one offline rollback.
+**On v0.2.0 or v0.2.1**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.2.2** and confirm. This fixes sidebar hover, selection, wallpaper blur and pinned panel placement on Codex Desktop 26.1212. Your installed service stays at its current version. The same card offers one offline rollback.
 
 **New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
 
@@ -155,7 +155,7 @@ npm run probe
 
 ### Live UI updates
 
-The signed v0.2.1 release works with the v0.2.0 service. Let the Dock download and verify the UI package.
+The signed v0.2.2 UI works with both the v0.2.0 and v0.2.1 services. You can update directly from either version. The new sidebar and header checks in `npm run probe` require the full v0.2.2 installation.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.
@@ -163,7 +163,7 @@ The signed v0.2.1 release works with the v0.2.0 service. Let the Dock download a
 
 The signed cache lives in `%USERPROFILE%\.codex-prism\ui-update.json`. It is verified again at startup and ignored on a new base version. A signature verifies origin. The signed UI still runs code inside the client window. Install only trusted releases. Live updates cover compatible Prism UI scripts and styles. Updates that require a new service, file format, asset or launcher still need a full installation. See the [maintainer guide](./UPDATES.md).
 
-On the v0.2.0 service the new Dot, title bar, team and clothing preferences use a dedicated window storage key, `codex-prism:view-v1`. If storage is unavailable, these choices only apply to the current window. They migrate into the regular settings file on the first settings save after a full v0.2.1 installation.
+On the v0.2.0 service the new Dot, title bar, team and clothing preferences use a dedicated window storage key, `codex-prism:view-v1`. If storage is unavailable, these choices only apply to the current window. They migrate into the regular settings file on the first settings save after a full installation of v0.2.1 or later.
 
 ### Uninstall
 

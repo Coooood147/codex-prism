@@ -42,7 +42,7 @@ function mountConversation() {
   const controls = mountComposerControls(open => { pickerOpen = open; hold(180); });
   const tasks = mountTaskSignals(scheduleScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
-  const watchFor = composerSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
+  const watchFor = composerSel + ', ' + titlebarSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
   const active = new Set();
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
@@ -290,7 +290,10 @@ function mountConversation() {
     let count = 0;
     for (const change of changes) {
       if (change.type === 'attributes') {
-        if(change.attributeName==='data-app-shell-active-page')historyWindow.dirty();
+        if(change.attributeName==='data-app-shell-active-page'){
+          historyWindow.dirty();
+          dock?.schedulePosition();
+        }
         if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
             (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleScan();
         continue;
@@ -308,6 +311,7 @@ function mountConversation() {
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor)) {
+          if (el.matches(titlebarSel) || el.querySelector(titlebarSel)) dock?.schedulePosition();
           if(config.longChat && (el.hasAttribute('data-turn-transcript') || el.querySelector('[data-turn-transcript]')))historyWindow.dirty();
           if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
           scheduleScan();

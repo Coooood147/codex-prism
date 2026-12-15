@@ -17,6 +17,9 @@ const motion = () => config.enabled && !reducedQuery.matches && de.dataset.reduc
 const moving = () => ['smooth', 'ultra'].includes(motion());
 const text = (zh, en) => (config.language === 'auto' ? de.lang || navigator.language : config.language).startsWith('zh') ? zh : en;
 const composerSel = '[data-composer-surface-variant]';
+const titlebarSel = 'header[data-app-shell-titlebar="true"]';
+// Both the caret and the rim follow sidebar width changes, including 26.1212.
+const layoutSel = '[data-app-shell-main-pane],[data-app-shell-left-panel-appearance],[data-app-shell-workspace-row] > aside:has([data-sidebar-navigation-root])';
 const editorSel = composerSel + ' :is(.ProseMirror, [contenteditable="true"], textarea)';
 const styleVar = (name, value) => de.style.setProperty('--codex-prism-' + name, value);
 

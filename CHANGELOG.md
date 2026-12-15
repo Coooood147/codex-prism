@@ -1,5 +1,51 @@
 # 更新日志 · Changelog
 
+## [v0.2.2](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.2) · 2026-12-15
+
+**v0.2.0 和 v0.2.1 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.2** 并确认。已经从 v0.2.0 热更新到 v0.2.1 的用户也可继续升级，无需重装或手动下载 JSON。
+
+### 这次更新了什么
+
+- **左侧栏**　适配 Codex Desktop 26.1212 的新布局。启用壁纸时，侧栏恢复设定的面板透明度和磨砂效果。轻量模式仍会关闭模糊，旧版布局不会重复叠加背景。
+- **对话高亮**　鼠标移入左栏的普通对话时整行微亮。选中对话在两种标记下都保留渐变和左侧光条，悬停时不重复叠色。
+- **固定面板**　切换对话时跟随可见标题栏，避免右侧按钮被 Prism 面板遮挡。窄窗口仍使用浮层。
+- **兼容性检查（完整包）**　`npm run probe` 现在会报告展开的侧栏缺少磨砂、侧栏结构无法识别或固定面板与标题栏重叠。
+
+### 热更新与回退
+
+先完成正在进行的壁纸导入。确认更新后，Prism 会下载 `codex-prism-ui.json`，验证维护者签名、版本和文件清单，再切换主窗口与独立对话窗口。看到界面版本 **v0.2.2** 即完成。原有设置、壁纸和后台版本保持不变。
+
+同一面板支持一次离线回退，可恢复到更新前的界面。若面板无法打开，在原安装目录运行 `npm.cmd run update:reset` 可备份更新缓存并恢复该安装包自带的界面。
+
+### 首次安装、v0.1.x 及更早版本
+
+下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.2/Codex-Prism-v0.2.2-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.2.2/SHA256SUMS.txt)），解压到长期保留的新目录。适用于 Windows 版 Codex Desktop（MSIX），需要 Node.js 22 或更高版本。在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令，无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　仅在原仓库的 `main` 分支且 `git status --short` 没有输出时执行以下命令。若有本地改动，请保留原目录并使用完整包。若某一步失败，请停止后续步骤。
+
+```powershell
+git fetch origin tag v0.2.2
+npm.cmd run stop
+git merge --ff-only v0.2.2
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。请保留新安装目录，不要从旧目录再次卸载。
+
+### English
+
+Restores the sidebar tint and blur on Codex Desktop 26.1212. Hovering a chat highlights the row. Selected chats keep their gradient and accent stripe with either selection marker. Pinned panels now leave room for the visible header when switching chats.
+
+On v0.2.0 or v0.2.1, press **Alt + Shift + P → System → Live UI updates → Check for updates**, choose **Install v0.2.2** and confirm. You can restore the previous UI once offline. New installations, earlier versions and the updated read-only compatibility probe require the full Windows ZIP.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.2.2/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.2.2/README.md) · [对比 v0.2.1](https://github.com/XiGuaOhh/codex-prism/compare/v0.2.1...v0.2.2)
+
 ## [v0.2.1](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.2.1) · 2026-12-14
 
 **正在用 v0.2.0？** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.2.1** 并确认。看到界面版本 **v0.2.1** 就完成了。无需重装、退出 Codex 或手动下载 JSON。

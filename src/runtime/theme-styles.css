@@ -101,6 +101,17 @@ html[data-codex-prism-ligatures="1"] :is(pre,code) { font-variant-ligatures:comm
 header[data-codex-prism-titlebar-anchor] {
   padding-inline-end:calc(var(--spacing-token-safe-header-right,0px) + 42px)!important;
 }
+/* Codex 26.1212 limits its thread hover fill to browser windows. Paint the
+   Electron row, leaving its title, action buttons and native menu states alone. */
+@media (hover:hover) {
+  html[data-codex-window-type="electron"][data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"])
+  #root [data-sidebar-navigation-root] .sidebar-item[data-app-action-sidebar-thread-row]:hover:not(
+    [aria-current="page"],[data-app-action-sidebar-thread-selected="true"],:disabled,[aria-disabled="true"],
+    [data-file-drop-active="true"],[aria-expanded="true"],:has([aria-haspopup="menu"][aria-expanded="true"])
+  ) {
+    background-color:color-mix(in srgb,var(--cp-ink) 8%,transparent);
+  }
+}
 html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) #root {
   color:var(--cp-ink);
   & [data-app-shell-frame] { background:var(--cp-side)!important; }
@@ -109,19 +120,16 @@ html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) #root {
     border-color:var(--cp-line)!important;
     box-shadow:-2px -1px 18px var(--cp-shade),inset 0 1px var(--cp-sheen);
   }
-  & [data-app-shell-left-panel-appearance] {
-    background:linear-gradient(165deg,color-mix(in srgb,var(--cp-tint) 3%,transparent),transparent 46%);
-  }
   & [data-sidebar-navigation-root] .sidebar-item {
     transition:background var(--cp-duration) ease,box-shadow var(--cp-duration) ease;
   }
   & .sidebar-item:is([aria-current="page"],[data-app-action-sidebar-thread-selected="true"]) {
     background:linear-gradient(104deg,color-mix(in srgb,var(--cp-tint) 10%,transparent),transparent 96%),var(--cp-hover)!important;
     box-shadow:inset 0 0 0 1px var(--cp-line), inset 0 1px var(--cp-sheen),0 3px 10px #0000000c;
-  }
-  & .sidebar-item[aria-current="page"]::before {
-    content:""; position:absolute; left:2px; top:22%; height:56%; width:2px;
-    background:var(--cp-edge); border-radius:4px; box-shadow:0 0 8px var(--cp-stripe); pointer-events:none;
+    &::before {
+      content:""; position:absolute; left:2px; top:22%; height:56%; width:2px;
+      background:var(--cp-edge); border-radius:4px; box-shadow:0 0 8px var(--cp-stripe); pointer-events:none;
+    }
   }
   & [data-markdown-text-style] pre {
     border-color:var(--cp-line)!important;
@@ -192,10 +200,6 @@ html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
   & body, & #root { background:transparent!important; }
   & #root [data-app-shell-frame] {
     background:linear-gradient(var(--cp-side) 0,color-mix(in srgb,var(--cp-side) 74%,transparent) 20px,transparent 52px)!important;
-  }
-  & #root [data-app-shell-left-panel-appearance] {
-    background:color-mix(in srgb,var(--cp-side) calc(var(--codex-prism-panel-alpha)*100%),transparent)!important;
-    backdrop-filter:blur(18px) saturate(1.18);
   }
   /* This is a sibling behind main, not an ancestor of it. Keep its outline. */
   & #root [data-app-shell-surface-backing] { background:transparent!important; }
@@ -347,10 +351,28 @@ html[data-codex-prism-glass="1"]:not([data-codex-prism-wallpaper="1"]) {
 }
 @media(prefers-reduced-motion:reduce) { .cp-glass-light::before { transition:none; } }
 
+/* 26.1212 puts the navigation tree in a plain workspace aside. Prefer the
+   legacy surface if present so the same sidebar never gets two glass layers. */
+#root :is([data-app-shell-left-panel-appearance],
+    :where([data-app-shell-workspace-row] > aside:has([data-sidebar-navigation-root]):not(:has([data-app-shell-left-panel-appearance])))) {
+  html[data-codex-prism-enabled="1"]:not([data-codex-prism-skin="host"]) & {
+    background:linear-gradient(165deg,color-mix(in srgb,var(--cp-tint) 3%,transparent),transparent 46%);
+  }
+  html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] & {
+    background:color-mix(in srgb,var(--cp-side) calc(var(--codex-prism-panel-alpha)*100%),transparent)!important;
+    backdrop-filter:blur(18px) saturate(1.18);
+  }
+  html[data-codex-prism-perf-mode="performance"] & { backdrop-filter:none!important; }
+  html[data-codex-prism-reduce-codex-motion="1"] & {
+    transition-duration:0s!important; transition-delay:0s!important;
+    animation-duration:1ms!important; animation-delay:0s!important;
+  }
+}
+
 /* Keep optical effects off continuously scrolling surfaces when requested.
    No changes to scrolling, keyboard handling, the editor or progress icons. */
 html[data-codex-prism-perf-mode="performance"] {
-  & #root :is([data-app-shell-left-panel-appearance],[data-app-shell-fade],[data-composer-surface-variant],[data-user-message-bubble],.bg-user-message) {
+  & #root :is([data-app-shell-fade],[data-composer-surface-variant],[data-user-message-bubble],.bg-user-message) {
     backdrop-filter:none!important;
   }
   & #root [data-composer-surface-variant] {
@@ -366,7 +388,7 @@ html[data-codex-prism-perf-mode="performance"] {
   }
 }
 html[data-codex-prism-reduce-codex-motion="1"] {
-  & #root :is(.sidebar-item,[data-app-shell-left-panel-appearance],[data-app-shell-main-pane],
+  & #root :is(.sidebar-item,[data-app-shell-main-pane],
       [data-app-shell-main-surface],[data-app-shell-active-page],[data-app-shell-fade],
       [data-turn-transcript],[data-live-response-surface],[data-user-message-bubble],
       [data-composer-surface-variant],[data-composer-trailing-controls] button),

@@ -7,12 +7,17 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
+import { BASE_VERSION, UI_PARTS, compileRuntimeBundle } from '../src/runtime/bundle-compiler.mjs';
 import { SPECTRUM } from '../src/config/spectrum.mjs';
 import { transferWallpaper } from '../src/daemon/wallpaper-media.mjs';
 import { normalizeConfig } from '../src/config/schema.mjs';
+import { inspectPrismLayout } from '../src/tools/probe-codex-compat.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright-core');
+const previous = process.env.PRISM_PREVIOUS_DIR;
+const previousCompiler = previous ? await import(pathToFileURL(path.join(previous,'src/runtime/bundle-compiler.mjs')).href) : null;
+const uiSources = () => Object.fromEntries(UI_PARTS.map(name =>
+  [name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
 const launch = process.env.PRISM_BROWSER_PATH
   ? { executablePath:process.env.PRISM_BROWSER_PATH } : { channel:'msedge' };
 let browser;
@@ -49,13 +54,13 @@ const html = `<!doctype html><html data-theme="dark" lang="zh-CN"><style>
     </div></div></div>
   </div></main></div></div></html>`;
 
-async function fixture(t, settings={}) {
+async function fixture(t, settings={}, markup=html, compile=compileRuntimeBundle) {
   const page = await browser.newPage({viewport:{width:1920,height:1032}});
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   t.after(async () => { await page.close(); assert.deepEqual(errors,[]); });
-  await page.setContent(html);
-  const { script } = compileRuntimeBundle({ motionLevel:'ultra', mascot:{enabled:false}, ...settings });
+  await page.setContent(markup);
+  const { script } = compile({ motionLevel:'ultra', mascot:{enabled:false}, ...settings });
   await page.evaluate(source => {
     window.__codexPrismHostCall = () => {};
     // Supply a synthetic renderer location to the unmodified production script.
@@ -191,7 +196,193 @@ test('Prism Spectrum falls back to a muted native loop when the stream cannot op
   await page.waitForSelector('html[data-codex-prism-tint="1"]');
 });
 
+// 26.1212 dropped the appearance attribute and can retain an earlier page
+// before the current one. The row resizes in flow, the header is viewport-fixed.
+const workspace = `<!doctype html><html data-theme="dark"><style>
+  *{box-sizing:border-box}body{margin:0}
+  [data-app-shell-workspace-row]{display:flex;height:calc(100vh - 36px);margin-top:36px}
+  #sidebar{position:relative;width:260px;flex:none;transition:width 300ms}
+  [data-sidebar-navigation-root]{height:100%}
+  main{flex:1}
+  header{position:fixed;inset:36px 0 auto 260px;height:46px}
+  header button{position:absolute;right:15px;top:9px;width:28px;height:28px}
+</style><div id="root"><div data-app-shell-frame data-app-shell-sidebar-open="true">
+  <div data-app-shell-workspace-row>
+    <aside id="sidebar"><div><div data-sidebar-navigation-root data-sidebar-flat="true"><nav></nav></div></div></aside>
+    <section data-app-shell-active-page="false" hidden><header data-app-shell-titlebar="true"></header></section>
+    <main data-app-shell-main-surface data-app-shell-active-page="true">
+      <header data-app-shell-titlebar="true"><button>+</button></header>
+      <aside id="other"><div data-sidebar-navigation-root></div></aside>
+    </main>
+  </div>
+</div></div></html>`;
+
 const transparent = 'rgba(0, 0, 0, 0)';
+test('26.1212 sidebar paints once, honors optical settings and leaves other panes alone',async t=>{
+  const cfg={themeMode:'dark',darkPalette:'obsidian',reduceCodexMotion:true,mascot:{enabled:false},
+    wallpaper:{enabled:true,scene:'aurora',panelAlpha:56}};
+  const page=await fixture(t,cfg,workspace);
+  const paint=(sel='#sidebar')=>page.locator(sel).evaluate(node=>{
+    const s=getComputedStyle(node);
+    return [s.backgroundColor,s.backdropFilter,s.transitionDuration,s.backgroundImage!=='none'];
+  });
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  const glass=await paint();
+  assert.match(glass[0],/0\.56\)$/);
+  assert.deepEqual(glass.slice(1),['blur(18px) saturate(1.18)','0s',false]);
+  assert.deepEqual((await paint('#other')).slice(0,2),[transparent,'none']);
+  await hostPatch(page,{...cfg,performanceMode:true,reduceCodexMotion:false});
+  assert.deepEqual(await paint(),[glass[0],'none','0.3s',false]);
+  await hostPatch(page,{...cfg,themeMode:'light'});
+  assert.notEqual((await paint())[0],glass[0]);
+  await hostPatch(page,{...cfg,wallpaper:{enabled:false}});
+  assert.deepEqual(await paint(),[transparent,'none','0s',true]);
+  await hostPatch(page,cfg);
+  // A legacy wrapper inside the aside already paints the panel.
+  await page.locator('#sidebar > div').evaluate(n=>n.setAttribute('data-app-shell-left-panel-appearance',''));
+  assert.deepEqual((await paint()).slice(0,2),[transparent,'none']);
+  assert.deepEqual((await paint('#sidebar > div')).slice(0,2),glass.slice(0,2));
+  await page.locator('#sidebar > div').evaluate(n=>n.removeAttribute('data-app-shell-left-panel-appearance'));
+  await hostPatch(page,{...cfg,enabled:false});
+  assert.deepEqual(await paint(),[transparent,'none','0.3s',false]);
+});
+
+// Desktop rows delegate hit testing to the title and action buttons. The
+// native browser-only hover rule doesn't paint these rows in Electron.
+async function threadRows(t) {
+  const markup=workspace.replace('<html data-theme','<html data-codex-window-type="electron" data-theme')
+    .replace('<nav></nav>',`<style>
+      #sidebar .sidebar-item{position:relative;isolation:isolate;pointer-events:none;display:flex;
+        margin:1px 18px 0 8px;height:30px;padding:5px 8px;border-radius:10px}
+      #sidebar button{pointer-events:auto}
+      .thread-title{flex:1}
+      .thread-title::before{content:"";position:absolute;inset:0;z-index:-1}
+      .actions{visibility:hidden}
+      .sidebar-item:hover .actions{visibility:visible}
+      [data-codex-window-type="browser"] .sidebar-item:hover{background-color:rgb(30,40,50)}
+    </style><nav>${['A','B'].map(title=>`<div class="sidebar-item" data-app-action-sidebar-thread-row
+      data-app-action-sidebar-thread-selected="false"><button class="thread-title">${title}</button>
+      <button class="actions" aria-haspopup="menu">…</button></div>`).join('')}</nav>`);
+  const page=await fixture(t,{themeMode:'dark',reduceCodexMotion:true},markup);
+  page.setDefaultTimeout(3000);
+  return page;
+}
+
+test('sidebar thread hover paints the whole row and preserves action hit targets and exceptions',async t=>{
+  const page=await threadRows(t);
+  const row=page.locator('#sidebar .sidebar-item').first();
+  const bg=()=>row.evaluate(n=>getComputedStyle(n).backgroundColor);
+  assert.equal(await bg(),transparent);
+  await row.locator('.thread-title').hover();
+  const hover=await bg();
+  assert.match(hover,/0\.08\)$/);
+  await row.locator('.actions').click();
+  assert.equal(await bg(),hover);
+  assert.equal((await row.boundingBox()).height,30);
+  for(const attr of ['aria-disabled','data-file-drop-active']) {
+    await row.evaluate((n,k)=>n.setAttribute(k,'true'),attr);
+    assert.equal(await bg(),transparent);
+    await row.evaluate((n,k)=>n.removeAttribute(k),attr);
+  }
+  await row.locator('.actions').evaluate(n=>n.setAttribute('aria-expanded','true'));
+  assert.equal(await bg(),transparent);
+  await row.locator('.actions').evaluate(n=>n.removeAttribute('aria-expanded'));
+  await page.mouse.move(500,400);
+  assert.equal(await bg(),transparent);
+  await hostPatch(page,{themeMode:'light',lightPreset:'crystal'});
+  await row.locator('.thread-title').hover();
+  assert.match(await bg(),/0\.08\)$/);
+  assert.notEqual(await bg(),hover);
+  await hostPatch(page,{themeMode:'dark',darkPalette:'host',motionLevel:'off'});
+  assert.equal(await bg(),transparent);
+  await hostPatch(page,{themeMode:'dark',motionLevel:'off'});
+  await page.locator('html').evaluate(n=>n.dataset.codexWindowType='browser');
+  assert.equal(await bg(),'rgb(30, 40, 50)');
+});
+
+test('sidebar selections keep the same gradient and stripe with either marker, even on hover',async t=>{
+  const page=await threadRows(t);
+  const row=page.locator('#sidebar .sidebar-item').last();
+  const paint=()=>row.evaluate(n=>{
+    const s=getComputedStyle(n),bar=getComputedStyle(n,'::before');
+    return [s.backgroundColor,s.backgroundImage,s.boxShadow,bar.content,bar.width,bar.pointerEvents];
+  });
+  await row.evaluate(n=>n.setAttribute('aria-current','page'));
+  const selected=await paint();
+  assert.match(selected[1],/linear-gradient/);
+  assert.deepEqual(selected.slice(3),['""','2px','none']);
+  await row.locator('.thread-title').hover();
+  assert.deepEqual(await paint(),selected);
+  await row.evaluate(n=>n.dataset.appActionSidebarThreadSelected='true');
+  assert.deepEqual(await paint(),selected);
+  await row.evaluate(n=>n.removeAttribute('aria-current'));
+  assert.deepEqual(await paint(),selected);
+  await page.mouse.move(500,400);
+  assert.deepEqual(await paint(),selected);
+  await row.evaluate(n=>n.dataset.appActionSidebarThreadSelected='false');
+  assert.deepEqual((await paint()).slice(0,4),[transparent,'none','none','none']);
+});
+
+test('26.1212 pinned dock follows the visible header across cached pages and resizes',async t=>{
+  const page=await fixture(t,{keepOpen:true,dockWidth:424,motionLevel:'off'},workspace);
+  page.setDefaultTimeout(3000);
+  await page.setViewportSize({width:1082,height:744});
+  await page.keyboard.press('Alt+Shift+p');
+  const check=async (tag,end)=>{
+    await page.waitForFunction(([tag,end])=>{
+      const right=selector=>Math.round(document.querySelector(selector).getBoundingClientRect().right);
+      return right('[data-app-shell-workspace-row]')===end && right(tag+' header')===end;
+    },[tag,end]);
+    assert.equal(await page.locator('[hidden] [data-cp-fixed-title]').count(),0);
+  };
+  await check('main',680);
+  await page.locator('#root main header button').click({trial:true});
+  await page.evaluate(()=>{
+    for(const el of document.querySelectorAll('[data-app-shell-active-page]')){
+      el.hidden=!el.hidden;
+      el.dataset.appShellActivePage=String(!el.hidden);
+    }
+  });
+  await check('section',680);
+  await page.setViewportSize({width:940,height:744});
+  await check('section',940);
+  await page.setViewportSize({width:1380,height:744});
+  await check('section',956);
+  await page.keyboard.press('Alt+Shift+p');
+  await check('section',1380);
+  assert.equal(await page.locator('[data-cp-fixed-title]').count(),0);
+});
+
+test('26.1212 pinned dock picks up a replacement header after a route gap',async t=>{
+  const page=await fixture(t,{keepOpen:true,dockWidth:424,motionLevel:'off'},workspace);
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('#root main header').evaluate(h=>h.remove());
+  await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))));
+  await page.locator('#root main').evaluate(m=>m.insertAdjacentHTML('afterbegin','<header data-app-shell-titlebar="true"></header>'));
+  await page.waitForSelector('#root main header[data-cp-fixed-title]',{timeout:2000});
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-fixed-title],[data-codex-prism-titlebar-anchor]').count(),0);
+});
+
+test('26.1212 probe distinguishes layout failures from intentional opt-outs',async t=>{
+  const cfg={keepOpen:true,motionLevel:'off',wallpaper:{enabled:true,scene:'aurora'}};
+  const page=await fixture(t,cfg,workspace);
+  await page.keyboard.press('Alt+Shift+p');
+  await page.waitForSelector('html[data-codex-prism-docked="1"] main header[data-cp-fixed-title]');
+  const inspect=()=>page.evaluate(inspectPrismLayout);
+  assert.deepEqual(await inspect(),{sidebar:'workspace',sidebarBlur:true,visibleTitlebars:1,issues:[]});
+  await page.addStyleTag({content:'#root #sidebar{backdrop-filter:none!important}'});
+  await page.locator('#root main header').evaluate(h=>h.style.setProperty('right','0px','important'));
+  assert.deepEqual((await inspect()).issues,['sidebarBlur','titlebarOverlap']);
+  await page.keyboard.press('Alt+Shift+p');
+  await hostPatch(page,{...cfg,performanceMode:true});
+  assert.deepEqual((await inspect()).issues,[]);
+  await page.locator('#sidebar nav').evaluate(el=>el.parentElement.removeAttribute('data-sidebar-navigation-root'));
+  assert.deepEqual((await inspect()).issues,['sidebarSurface']);
+  await page.locator('#sidebar').evaluate(el=>el.hidden=true);
+  assert.deepEqual((await inspect()).issues,[]);
+});
+
 test('wallpaper shows through the backing and the conversation, then restores the shell',async t => {
   const page = await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
   await page.locator('.cp-wp-media').evaluate(img=>img.decode());
@@ -1528,9 +1719,8 @@ test('menu triggers and portals leave pointer optics still, then release them on
 test('the System card checks only on trusted clicks, confirms updates and can roll back without a page reload',async t=>{
   const page=await fixture(t,{language:'zh-CN',dockWidth:380});
   page.setDefaultTimeout(4800);
-  const {UI_PARTS,UPDATE_ACCESS,BASE_VERSION}=await import('../src/runtime/bundle-compiler.mjs');
-  const fs=await import('node:fs');
-  const files=Object.fromEntries(UI_PARTS.map(name=>[name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
+  const {UPDATE_ACCESS}=await import('../src/runtime/bundle-compiler.mjs');
+  const files=uiSources();
   const version='8001.0.1',bytes=835205;
   const requests=[];
   page.on('request',req=>requests.push(req.url()));
@@ -1822,9 +2012,28 @@ test('Dot wallpaper reaches the anchored header and the 16px space under the edi
   }
 });
 
+if(previousCompiler) test('26.1212 sidebar and dock update and roll back on the previous host',async t=>{
+  assert.deepEqual(previousCompiler.UI_PARTS,UI_PARTS);
+  const cfg={keepOpen:true,motionLevel:'off',wallpaper:{enabled:true,scene:'aurora'},mascot:{enabled:false}};
+  const compile=previousCompiler.compileRuntimeBundle;
+  const page=await fixture(t,cfg,workspace,compile);
+  const original=await page.evaluate(inspectPrismLayout);
+  const apply=async ui=>{
+    const {script}=compile(cfg,ui);
+    await page.evaluate(source=>Function('location',source)({protocol:'app:',host:'-',pathname:'/index.html',search:''}),script);
+    await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+    assert.equal(await page.locator('#codex-prism-dock-host').count(),1);
+    assert.equal(await page.locator('#codex-prism-styles').count(),1);
+  };
+  await apply({version:BASE_VERSION,files:uiSources()});
+  await page.keyboard.press('Alt+Shift+p');
+  await page.waitForSelector('#root main header[data-cp-fixed-title]',{timeout:3000});
+  assert.deepEqual((await page.evaluate(inspectPrismLayout)).issues,[]);
+  await apply(null);
+  assert.deepEqual(await page.evaluate(inspectPrismLayout),original);
+});
+
 test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollback and full installation',async t=>{
-  const {UI_PARTS}=await import('../src/runtime/bundle-compiler.mjs');
-  const files=Object.fromEntries(UI_PARTS.map(name=>[name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
   const cfg=normalizeConfig({language:'zh-CN',themeMode:'dark',motionLevel:'off',
     mascot:{species:'dragon',group:'solo',enabled:true,winter:true}});
   const legacy=structuredClone(cfg);
@@ -1832,13 +2041,8 @@ test('v0.2.0 host accepts updated UI sources, keeps choices through sync, rollba
   for(const k of ['customTeam','lineup','winterPets','snow'])delete legacy.mascot[k];
   // CI can supply an unpacked v0.2.0 ZIP. A plain checkout exercises the
   // same renderer entry points with the seven extra settings removed.
-  const old=process.env.PRISM_PREVIOUS_DIR;
-  const compiler=old ? await import(pathToFileURL(path.join(old,'src/runtime/bundle-compiler.mjs')).href) : null;
-  if(compiler){
-    assert.equal(compiler.BASE_VERSION,'0.2.0');
-    assert.deepEqual(compiler.UI_PARTS,UI_PARTS);
-  }
-  const update={version:'0.2.1',files};
+  const compiler=previousCompiler?.BASE_VERSION==='0.2.0' ? previousCompiler : null;
+  const update={version:BASE_VERSION,files:uiSources()};
   const script=compiler ? compiler.compileRuntimeBundle(legacy,update).script :
     compileRuntimeBundle(cfg,update).script.replace('const initial = '+JSON.stringify(cfg)+';',()=> 'const initial = '+JSON.stringify(legacy)+';');
   assert.ok(script.includes('const initial = '+JSON.stringify(legacy)+';'));

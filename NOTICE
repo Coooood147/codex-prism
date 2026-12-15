@@ -1,5 +1,5 @@
 Codex Prism — Optical UI, Wallpaper Studio & Pixel Companions for OpenAI Codex Desktop
-Derivative / Port Notice (Modified: 2026-12-14 by XiGuaOhh)
+Derivative / Port Notice (Modified: 2026-12-15 by XiGuaOhh)
 Original Upstream Work: Obsidian Prism (https://github.com/RMvdesi/obsidian-prism)
 Copyright (C) 2026 RMvdesi
 
@@ -12,6 +12,8 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-15 (v0.2.2): Updated sidebar glass, thread highlighting, optical
+    effects, pinned Dock alignment and layout diagnostics for Codex 26.1212.
   - Ported and re-implemented runtime selectors, CSS variable mappings, CDP
     discovery, and Windows Store MSIX launcher orchestration for OpenAI Codex
     Desktop (`app://-/index.html` and `app://-/detached-window.html`).
