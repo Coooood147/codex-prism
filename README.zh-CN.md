@@ -19,13 +19,21 @@
 
 ---
 
-## v0.3.2 下载与升级
+## v0.3.3 下载与升级
 
-[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.2/Codex-Prism-v0.3.2-Windows.zip) · [更新日志、升级与回退](./CHANGELOG.md) · [正式发布页](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.2)
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Codex-Prism-v0.3.3-Windows.zip) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.3)
 
-**已安装 v0.2.0 至 v0.3.1**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.2** 并确认。字符波纹修复和开关说明均支持热更新。设置和壁纸保留，同一面板支持一次离线回退。
+**只想修复白纸图标**　下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。已有用户无需重装、升级界面或使用管理员权限。
 
-**首次安装或没有「界面热更新」**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留这个目录和原有壁纸图库。无需先卸载。有本地改动的 Git 用户请先参阅[升级步骤](./CHANGELOG.md)。
+**已安装 v0.2.0 至 v0.3.2**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.3** 并确认。设置和壁纸会保留，支持一次离线回退。热更新保留原后台，看到「下载修复工具」后还需下载并运行工具一次，才能修复图标。
+
+**首次安装或需要面板内直接修复**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留安装目录和原有壁纸图库，无需先卸载。使用 Git 的用户请参阅[升级步骤](./CHANGELOG.md)。
+
+### 开始菜单图标
+
+完整安装 v0.3.3 会把本机 Codex 图标保存到 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店更新清理旧版本目录后，快捷方式仍可使用这份副本。需要刷新时，按 **Alt + Shift + P → 系统 → 开始菜单图标 → 修复图标**。
+
+工具只处理当前用户开始菜单中的 **Codex (Prism)**，保留名称和自定义图标，不改动官方应用、桌面副本或任务栏固定项。界面回退不会撤销本地修复。
 
 ## 只想使用原生配色？
 
@@ -167,7 +175,7 @@ npm run probe
 
 ### 界面热更新
 
-v0.2.0 至 v0.3.1 均可直接热更新到 v0.3.2，已热更新过的用户也能继续升级。无需手动下载 JSON。后台保留原版本。旧版后台运行新版界面时，用量显示偏好保存在本机，完整升级后首次修改设置时迁移。网络重试和多窗口诊断需要 v0.2.3 或更高版本的完整包。
+v0.2.0 至 v0.3.2 均可直接热更新到 v0.3.3，已热更新过的用户也能继续升级。无需手动下载 JSON。后台保留原版本。旧版后台运行新版界面时，用量显示偏好保存在本机，完整升级后首次修改设置时迁移。网络重试和多窗口诊断需要 v0.2.3 或更高版本的完整包。
 
 1. 按 **Alt + Shift + P**，进入 **系统 → 界面热更新**。点击 **检查更新** 才会请求 [项目的正式发布版本](https://github.com/XiGuaOhh/codex-prism/releases)。启动、打开面板和空闲时都不会自动检查。
 2. 核对版本和大小，选择更新并确认。确认后，守护进程下载界面包，验证维护者签名、版本和文件列表，再在已连接的主窗口、独立对话窗口切换。无需关闭 Codex。壁纸可能短暂重新载入。请先完成壁纸导入。

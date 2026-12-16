@@ -19,13 +19,21 @@
 
 ---
 
-## Get v0.3.2
+## Get v0.3.3
 
-[Windows download](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.2/Codex-Prism-v0.3.2-Windows.zip) · [Release notes, upgrade and rollback](./CHANGELOG.md) · [GitHub Release](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.2)
+[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Codex-Prism-v0.3.3-Windows.zip) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.3)
 
-**On v0.2.0 through v0.3.1**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.2** and confirm. The signed UI update includes the new chat ripple fix and switch descriptions. Settings and wallpapers are preserved. The same card offers one offline rollback.
+**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
 
-**New installations or older versions without Live UI updates** need the complete ZIP. Extract it into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep your settings and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for clean Git checkouts.
+**On v0.2.0 through v0.3.2**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.3** and confirm. Settings and wallpapers are preserved. One offline rollback is available. A live update keeps your existing service. If you see **Download repair tool**, download and run it once to fix the icon.
+
+**For a new installation or direct repair in the dock**, extract the Windows ZIP into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep the folder and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for Git checkouts.
+
+### Start menu icon
+
+A full v0.3.3 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
+
+The tool only targets the current user’s **Codex (Prism)** Start menu shortcut. It preserves the name and custom icons. The official app, desktop copies and taskbar pins stay untouched. Rolling back the UI leaves the repair in place.
 
 ## Use native colors without installing Prism
 
@@ -167,7 +175,7 @@ npm run probe
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.3.1, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
+You can update directly from v0.2.0 through v0.3.2, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.

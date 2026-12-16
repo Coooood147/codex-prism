@@ -30,6 +30,7 @@ import {
   writeRuntimeState,
 } from '../config/store.mjs';
 import { discoverActiveCodexEndpoint, probeCodexPackage } from '../platform/codex-env.mjs';
+import { repairShortcutIcon } from '../platform/win-launcher.mjs';
 import { activeMediaKey, selectWallpaperFile, transferWallpaper } from './wallpaper-media.mjs';
 import { compileRuntimeBundle, UPDATE_ACCESS, UI_INSTANCE } from '../runtime/bundle-compiler.mjs';
 import { createUpdater } from '../updates/service.mjs';
@@ -105,15 +106,28 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     writeRuntimeState(state,homeDir);
     lastState=value;stateTime=Date.now();
   }
+  // A missing capability on old services selects the portable tool in the same UI.
+  let iconRepair='ready';
   function showUpdate(entry,state,restore=false){
-    return entry.session.evaluate('window.__codexPrismUpdateState?.('+JSON.stringify(state)+','+restore+')')
+    return entry.session.evaluate('window.__codexPrismUpdateState?.('+JSON.stringify({...state,iconRepair})+','+restore+')')
       .catch(()=>{});
   }
-  const updater=createUpdater({homeDir,notify(state,restore){
+  function notify(state,restore){
     for(const entry of sessions.values()) if(entry.ready && !entry.session.closed) {
       showUpdate(entry,state,entry===restore && !!entry.reopen);
     }
-  }});
+  }
+  const updater=createUpdater({homeDir,notify});
+  async function repairIcon(){
+    if(iconRepair==='busy')return;
+    iconRepair='busy';
+    notify(updater.state());
+    try {
+      const result=await repairShortcutIcon(homeDir);
+      iconRepair=['repaired','current','custom','missing','foreign','unavailable'].includes(result)?result:'failed';
+    } catch { iconRepair='failed'; }
+    if(!stopping)notify(updater.state());
+  }
   let lastBareCheckAt = 0;
   let bareCodexRunning = false;
   let configRev = '';
@@ -180,9 +194,10 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
     const type = String(msg?.type || '');
     if (!entry.ready || entry.session.closed || stopping) return;
-    if (type==='uiUpdate') {
+    if (type==='uiUpdate' || type==='repairShortcutIcon') {
       if(!stopping && !entry.attaching && !entry.session.closed && msg.access===UPDATE_ACCESS) {
-        updater.command(entry,msg).catch(()=>{});
+        if(type==='repairShortcutIcon')void repairIcon();
+        else updater.command(entry,msg).catch(()=>{});
       }
       return;
     }

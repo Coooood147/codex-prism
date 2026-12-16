@@ -636,6 +636,53 @@ function updateCard(ui) {
   group.dataset.phase=phase;
   return group;
 }
+function shortcutCard(ui) {
+  const state=ui.update.iconRepair;
+  const title=text('开始菜单图标','Start menu icon');
+  const group=card();
+  group.classList.add('shortcut-card');
+  if (!state) {
+    // The signed UI also runs on 0.2.x and early 0.3.x. No host command there.
+    const url='https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd';
+    const address=el('code','source',url);
+    address.hidden=true;
+    const copy=action('copy',text('复制下载链接','Copy download link'),async event=>{
+      if (!event.isTrusted) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        ui.toast(text('已复制修复工具链接','Tool link copied'));
+      } catch { address.hidden=false; }
+    });
+    const link=el('a','chip project-star',icon('undo',15),text('下载修复工具','Download repair tool'));
+    Object.assign(link,{href:url,target:'_blank',rel:'noopener noreferrer'});
+    group.append(heading(title,copy),note(text(
+      '图标变成白纸？旧版后台需下载并双击 Repair-Prism-Icon.cmd，运行一次即可，无需重装。',
+      'Blank icon? With this older service, download and double-click Repair-Prism-Icon.cmd once. No reinstall needed.')),
+      el('div','project-actions',link),address);
+    return group;
+  }
+  const messages={
+    ready:['图标变成白纸时，将 Codex 图标单独保存在本机。保留快捷方式名称和自定义图标。',
+      'Fix a blank icon with a local copy of the Codex icon. Keeps the shortcut name and custom icons.'],
+    busy:['正在检查 Codex (Prism) 快捷方式…','Checking the Codex (Prism) shortcut…'],
+    repaired:['图标已修复。重新打开开始菜单即可查看。','Icon repaired. Reopen Start to see the change.'],
+    current:['已使用独立图标，无需再次修复。','The shortcut already uses a local icon.'],
+    custom:['已保留你的自定义图标。','Your custom icon was preserved.'],
+    missing:['未找到 Codex (Prism) 快捷方式或启动文件。','Codex (Prism) shortcut or launcher not found.'],
+    foreign:['无法确认快捷方式属于 Prism，已跳过。','Could not verify the Prism shortcut. Skipped.'],
+    unavailable:['未找到可用的图标，请检查商店版 Codex 是否已安装。','No usable icon found. Check your Store installation.'],
+    failed:['修复失败，请检查文件权限或稍后重试。','Repair failed. Check file permissions or try again later.'],
+  };
+  const busy=state==='busy';
+  const label=busy?text('修复中…','Repairing…'):text('修复图标','Repair icon');
+  const fix=button('chip',label,ui.repairIcon,icon(busy?'reload':'undo',14),label);
+  fix.disabled=busy;
+  const detail=note(text(...(messages[state]||messages.failed)));
+  detail.setAttribute('role','status');
+  group.dataset.state=state;
+  group.append(heading(title,fix),detail);
+  return group;
+}
 function systemView(ui) {
   const title=text('启用 Codex Prism','Enable Codex Prism');
   const lang=text('界面语言','Language');
@@ -644,6 +691,7 @@ function systemView(ui) {
       line(lang,segments(lang,[['auto',text('自动','Auto')],['zh-CN','中文'],['en','EN']],config.language,v=>patchConfig({language:v}))),
       line(text('面板宽度','Dock width'),button('chip',config.dockWidth+' px',()=>patchConfig({dockWidth:424}),config.dockWidth+' px',icon('reload',13)))),
     updateCard(ui),
+    shortcutCard(ui),
     supportCard(ui),
     card(heading(text('显示页签','Visible tabs')),...tabInfo().slice(0,-1).map(([id,label])=>line(label,toggle(label,!config.hiddenTabs.includes(id),v=>ui.hide(id,!v),text('在面板右侧显示这个页签。隐藏后可在这里恢复。','Show this tab on the right. You can restore hidden tabs here.')))),
       note(text('右键点击右侧页签也可以隐藏。','Right-click a tab to hide it.'))),

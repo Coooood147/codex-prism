@@ -5,7 +5,7 @@ function mountPrismDock() {
   host.id = 'codex-prism-dock-host';
   const shadow = host.attachShadow({mode:'open'});
   let open = false, activeTab = 'appearance', previous, titlebar;
-  let importing = false, updateTimer;
+  let importing = false, updateTimer, iconTimer;
   let toastTimer, busyTimer, confirmNode, dragging, lastRender, lastWidth, positionId;
   const views = {appearance:appearanceView,wallpaper:wallpaperView,motion:motionView,mascot:mascotView,system:systemView};
   const opener = button('trigger','Prism Dock',()=>setOpen(!open),mark());
@@ -35,7 +35,7 @@ function mountPrismDock() {
   doc.body.append(host);
   const ui = {
     filter:'all',busy:false,toast,hide,ask,refresh:()=>render(true),
-    update:{phase:'idle',current:UI_VERSION,bytes:0},requestUpdate,
+    update:{phase:'idle',current:UI_VERSION,bytes:0},requestUpdate,repairIcon,
     pick:()=>upload.click(),
     loading() {
       ui.busy=true;
@@ -146,16 +146,34 @@ function mountPrismDock() {
   }
   function updateState(state,restore=false) {
     clearTimeout(updateTimer);
+    clearTimeout(iconTimer);
     ui.update=state;
+    if(state.iconRepair==='busy') {
+      iconTimer=setTimeout(()=>iconState('failed'),25000);
+    }
     if (['checking','fetching','applying'].includes(state.phase)) {
       updateTimer=setTimeout(()=>updateState({...state,phase:'offline'}),state.phase==='checking'?15000:90000);
     }
     if (restore && !open && !doc.hidden) { activeTab='system';setOpen(true); }
     else if (activeTab==='system') render(true);
   }
+  function systemClick(event) {
+    return event instanceof MouseEvent && event.isTrusted && panel.contains(event.currentTarget) &&
+      open && activeTab==='system' && !disposed;
+  }
+  function iconState(iconRepair) {
+    clearTimeout(iconTimer);
+    ui.update={...ui.update,iconRepair};
+    if(activeTab==='system')render(true);
+  }
+  function repairIcon(event) {
+    if(!systemClick(event) || !ui.update.iconRepair || ui.update.iconRepair==='busy')return;
+    iconState('busy');
+    iconTimer=setTimeout(()=>iconState('failed'),25000);
+    if(!sendHost({type:'repairShortcutIcon',access:updateAccess}))iconState('failed');
+  }
   function requestUpdate(event,action,version,current) {
-    if(!(event instanceof MouseEvent) || !event.isTrusted || !panel.contains(event.currentTarget) ||
-       !open || activeTab!=='system' || disposed) return;
+    if(!systemClick(event)) return;
     const phase=action==='check'?'checking':action==='install'?'fetching':'applying';
     updateState({...ui.update,phase});
     if(!sendHost({type:'uiUpdate',action,access:updateAccess,version,current}))updateState({...ui.update,phase:'offline'});
@@ -339,7 +357,7 @@ function mountPrismDock() {
       if (media || activeTab==='wallpaper') render(true);
     },
     destroy() {
-      clearTimeout(updateTimer); clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
+      clearTimeout(updateTimer); clearTimeout(iconTimer); clearTimeout(busyTimer); clearTimeout(toastTimer); cancelAnimationFrame(positionId);
       visibility.disconnect(); watchedBars.clear();
       observer.disconnect(); titlebar?.removeAttribute('data-codex-prism-titlebar-anchor');
       titlebar?.removeAttribute('data-cp-fixed-title');

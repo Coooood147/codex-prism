@@ -1,5 +1,48 @@
 # 更新日志 · Changelog
 
+## [v0.3.3](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.3) · 2026-12-16
+
+**开始菜单里的 Codex (Prism) 变成了白纸图标？** 下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。无需重装 Prism，也无需管理员权限。
+
+### 已安装 Prism
+
+- **只修图标**　可直接使用上面的独立工具。它从本机商店版 Codex 读取图标，保留快捷方式名称、启动参数和自定义图标。只处理当前用户的开始菜单入口，不改动官方应用、桌面副本或任务栏固定项。
+- **v0.2.0 至 v0.3.2 热更新**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.3** 并确认。已热更新过的用户也可继续升级。原后台保留，**系统 → 开始菜单图标** 会提供独立工具的下载入口。需要修复白纸图标时，请额外运行一次工具。
+- **回退**　签名界面包会同时更新主窗口和独立窗口，保留设置和壁纸。面板支持一次离线回退，已修好的图标会保留。如果面板打不开，在原安装目录运行 `npm.cmd run update:reset` 可备份更新缓存并恢复自带界面。
+
+### 首次安装或完整升级
+
+下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Codex-Prism-v0.3.3-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/SHA256SUMS.txt)）。适用于 Windows 商店版 Codex Desktop，需要 Node.js 22 或更高版本。完整安装会把图标保存在 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店清理旧版本目录后仍可使用这份副本。需要刷新时，选择 **系统 → 开始菜单图标 → 修复图标**。
+
+解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　以下命令适用于原仓库的 `main` 分支，且 `git status --short` 没有输出。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.3.3
+npm.cmd run stop
+git merge --ff-only v0.3.3
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。保留新安装目录，不要从旧目录再次卸载。
+
+### English
+
+**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd) once, then reopen Start. It uses the installed app icon and preserves custom icons. No reinstall or administrator account is required.
+
+**On v0.2.0 through v0.3.2**, open **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.3** and confirm. The signed UI keeps your existing service, settings and wallpapers. Run the separate tool from **System → Start menu icon** to repair a blank shortcut. One offline UI rollback is available and keeps the repaired icon.
+
+**Full installations** save an independent icon and support **System → Start menu icon → Repair icon** directly. Use the [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Codex-Prism-v0.3.3-Windows.zip) for new installations or the updated service.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.3/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.3/README.md) · [对比 v0.3.2](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.2...v0.3.3)
+
 ## [v0.3.2](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.2) · 2026-12-15
 
 **v0.2.0 至 v0.3.1 均可直接热更新。** 按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.2** 并确认。已经热更新过的用户也可以继续升级，无需手动下载 JSON。

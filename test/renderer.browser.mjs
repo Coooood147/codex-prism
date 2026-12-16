@@ -2301,6 +2301,45 @@ test('menu triggers and portals leave pointer optics still, then release them on
   assert.equal(await light(),'320px');
 });
 
+test('shortcut icon card offers a standalone tool on older hosts and only sends a trusted local repair on capable hosts',async t=>{
+  const page=await fixture(t,{language:'zh-CN',dockWidth:380});
+  page.setDefaultTimeout(3000);
+  await page.setViewportSize({width:920,height:600});
+  const requests=[];
+  page.on('request',request=>requests.push(request.url()));
+  await page.evaluate(()=>{
+    window.actions=[];
+    window.__codexPrismHostCall=s=>actions.push(JSON.parse(s));
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async s=>{window.copied=s;}}});
+  });
+  const state=iconRepair=>page.evaluate(s=>window.__codexPrismUpdateState(s),{phase:'idle',current:BASE_VERSION,iconRepair});
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=system]').click();
+  await state(undefined);
+  const card=page.locator('.shortcut-card');
+  const url='https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd';
+  assert.equal(await card.getByRole('link',{name:'下载修复工具'}).getAttribute('href'),url);
+  await card.getByRole('button',{name:'复制下载链接'}).click();
+  assert.equal(await page.evaluate(()=>window.copied),url);
+  assert.deepEqual(await page.evaluate(()=>actions),[]);
+  await state('ready');
+  assert.equal(await card.locator('a').count(),0);
+  const fix=card.getByRole('button',{name:'修复图标'});
+  await fix.evaluate(b=>{b.click();b.onclick({isTrusted:true,currentTarget:b})});
+  assert.deepEqual(await page.evaluate(()=>actions),[]);
+  await fix.click();
+  const {UPDATE_ACCESS}=await import('../src/runtime/bundle-compiler.mjs');
+  assert.deepEqual(await page.evaluate(()=>actions),[{type:'repairShortcutIcon',access:UPDATE_ACCESS}]);
+  assert.equal(await card.locator('button').isDisabled(),true);
+  for(const [value,expected] of [['repaired',/已修复/],['current',/已使用/],['custom',/自定义/],['missing',/未找到/],['failed',/失败/]]){
+    await state(value);
+    assert.match(await card.getByRole('status').textContent(),expected);
+    assert.ok(await card.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+  }
+  assert.equal(await fix.isEnabled(),true);
+  assert.deepEqual(requests,[]);
+});
+
 test('the System card checks only on trusted clicks, confirms updates and can roll back without a page reload',async t=>{
   const page=await fixture(t,{language:'zh-CN',dockWidth:380});
   page.setDefaultTimeout(4800);
