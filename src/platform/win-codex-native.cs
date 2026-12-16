@@ -37,6 +37,8 @@ public static class CodexPrismNative {
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPackagePathByFullName(string name, ref uint length, StringBuilder path);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder path, ref uint length);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFinalPathNameByHandleW(IntPtr handle, StringBuilder path, uint length, uint flags);
     [DllImport("iphlpapi.dll", SetLastError = true)] static extern uint GetExtendedTcpTable(IntPtr table, ref int size, bool order, int family, int tableClass, uint reserved);
 
     [StructLayout(LayoutKind.Sequential)]
@@ -99,8 +101,36 @@ public static class CodexPrismNative {
         try {
             var path = new StringBuilder(32768);
             length = 32768;
-            return QueryFullProcessImageName(handle, 0, path, ref length)
-                && String.Equals(Path.Combine(root.ToString(), relativeExecutable), path.ToString(), StringComparison.OrdinalIgnoreCase);
+            if (!QueryFullProcessImageName(handle, 0, path, ref length)) return false;
+            string expected = Path.Combine(root.ToString(), relativeExecutable);
+            string image = NormalizePath(path.ToString());
+            if (String.Equals(expected, image, StringComparison.OrdinalIgnoreCase)) return true;
+            // When the MSIX package lives on another drive, the package path
+            // is an NTFS junction (e.g. under C:\Program Files\WindowsApps)
+            // while the process image path is the real location (e.g. D:\...).
+            // Compare the resolved final paths so both spellings match.
+            return String.Equals(ResolveFinalPath(expected), ResolveFinalPath(image), StringComparison.OrdinalIgnoreCase);
+        } finally {
+            CloseHandle(handle);
+        }
+    }
+
+    static string NormalizePath(string path) {
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) return @"\\" + path.Substring(8);
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) return path.Substring(4);
+        return path;
+    }
+
+    static string ResolveFinalPath(string path) {
+        // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        // OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS.
+        IntPtr handle = CreateFileW(path, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) return NormalizePath(path);
+        try {
+            var buffer = new StringBuilder(32768);
+            uint written = GetFinalPathNameByHandleW(handle, buffer, 32768, 0);
+            if (written == 0 || written >= 32768) return NormalizePath(path);
+            return NormalizePath(buffer.ToString());
         } finally {
             CloseHandle(handle);
         }
