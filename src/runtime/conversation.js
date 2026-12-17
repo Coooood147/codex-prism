@@ -508,7 +508,8 @@ function mountConversation() {
     if(hidden) {
       if(!sleeping){
         sleeping=true;
-        release();mascot.destroy();caret.destroy();
+        // The mascot rig reclaims its canvases while retaining the stack and habitat.
+        release();caret.destroy();
       }
       return;
     }

@@ -133,7 +133,7 @@ Each turn has its own timer. Prism uses the start time from Codex when available
 | Adaptive frame rate | Reduce decorative work under sustained load. Hold routine pet animation during scrolls and fast sidebar sweeps. Dragging and landing still run. |
 | High refresh rate | Estimate refresh from animation callbacks. Pointer lighting gets priority over larger background surfaces. |
 | Long conversations | From 24 turns onward, limit bubble lighting to nearby turns and the latest one. Skip distant blur and shadows while preserving content, search, selection and scroll layout. |
-| Free effects when hidden | Hidden or minimized windows release optical canvases, lens maps and pet renderers and pause video. Restore on visibility. Visible but unfocused windows follow the two pause preferences below. |
+| Free effects when hidden | Hidden or minimized windows release optical and pet canvases and lens maps, and pause video. Pet stacks and habitat decorations stay in place when you return. Visible but unfocused windows follow the two preferences below. |
 
 ## New chat background characters
 
