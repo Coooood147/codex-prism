@@ -36,6 +36,7 @@ test('package identity accepts the WindowsApps junction and rejects a different 
   fs.symlinkSync(real,alias,'junction');
   assert.equal(verify(alias,path.join(real,rel)),'True');
   assert.equal(verify(real,path.toNamespacedPath(path.join(alias,rel))),'True');
+  assert.equal(verify(path.toNamespacedPath(alias),path.join(real,rel.toUpperCase())),'True');
   assert.equal(verify(alias,other),'False');
   assert.equal(verify(alias,path.join(dir,'missing',rel)),'False');
 });
