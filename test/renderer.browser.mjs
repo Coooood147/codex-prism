@@ -1857,6 +1857,64 @@ test('the island, a single perimeter sweep and workbench use live evidence and s
   await page.waitForSelector('#codex-prism-task-island',{state:'detached',timeout:3600});
   assert.equal(await page.locator('.cp-task-flow').count(),0);
 });
+test('draft controls keep the current task running until its final response',async t=>{
+  const page=await fixture(t,workSettings);
+  const island=page.locator('#codex-prism-task-island');
+  const editing=page.locator('[data-workbench="editing"]');
+  const editor=page.locator('[data-composer-surface-variant]');
+  await taskStart(page);
+  await editing.waitFor();
+  await editor.evaluate(el=>{
+    el.querySelector('.ProseMirror').textContent='Next draft';
+    el.querySelector('button[aria-label="停止"]').outerHTML='<button aria-label="Steer"></button>';
+  });
+  // Wait past the grace period for a Stop control that disappeared.
+  await page.waitForTimeout(1300);
+  assert.equal(await editing.count(),1);
+  assert.equal(await island.getAttribute('data-phase'),'editing');
+  await editor.getByRole('button',{name:'Steer'}).evaluate(el=>el.setAttribute('aria-label','Queue'));
+  await page.locator('article').evaluate(el=>el.dataset.turnStatus='completed');
+  await page.waitForSelector('#codex-prism-task-island[data-phase="done"]',{timeout:1800});
+  assert.equal(await page.getByRole('button',{name:'Queue'}).count(),1);
+});
+
+test('a reused button starts a task during auto-scroll, but a draft alone stays idle',async t=>{
+  const page=await fixture(t,workSettings);
+  await page.evaluate(()=>{
+    const timeline=document.querySelector('[data-app-action-timeline-scroll]');
+    const editor=document.querySelector('[data-composer-surface-variant]');
+    editor.insertAdjacentHTML('beforeend','<button id="reuse" aria-label="Queue"></button>');
+    timeline.insertAdjacentHTML('beforeend','<article data-turn-transcript><span data-activity-text-slot>正在编辑</span></article>');
+    window.prismTestScroll=setInterval(()=>timeline.dispatchEvent(new Event('scroll')),25);
+  });
+  try {
+    await page.waitForSelector('[data-cp-scrolling]',{state:'attached',timeout:1800});
+    await page.waitForTimeout(190);
+    assert.equal(await page.locator('#codex-prism-task-island').count(),0);
+    await page.locator('#reuse').evaluate(el=>el.setAttribute('aria-label','Stop'));
+    await untilTask(page,'editing');
+    await page.locator('#reuse').evaluate(el=>el.setAttribute('aria-label','排队'));
+    await page.waitForTimeout(1400);
+    assert.equal(await page.locator('#codex-prism-task-island[data-phase="editing"]').count(),1);
+    await page.locator('article').evaluate(el=>el.dataset.turnStatus='failed');
+    await untilTask(page,'error');
+    assert.equal(await page.locator('[data-cp-scrolling]').count(),1);
+  } finally {
+    await page.evaluate(()=>clearInterval(window.prismTestScroll));
+  }
+});
+
+test('cancelling a turn takes priority over an active draft',async t=>{
+  const page=await fixture(t,workSettings);
+  await taskStart(page);await untilTask(page,'editing');
+  await page.locator('button[aria-label="停止"]').evaluate(el=>el.setAttribute('aria-label','引導'));
+  await page.waitForTimeout(1300);
+  assert.equal(await page.locator('#codex-prism-task-island[data-phase="editing"]').count(),1);
+  await page.locator('article').evaluate(el=>el.dataset.turnStatus='cancelled');
+  await untilTask(page,'stopped');
+  assert.equal(await page.locator('.cp-task-flow').count(),0);
+});
+
 test('manual stop and reduced motion never trigger a success sweep',async t=>{
   const page=await fixture(t,workSettings);
   await page.emulateMedia({reducedMotion:'reduce'});

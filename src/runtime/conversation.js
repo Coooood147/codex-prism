@@ -409,7 +409,7 @@ function mountConversation() {
           dock?.schedulePosition();
         }
         if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
-            (change.target.matches(stopControl) || (streaming && change.target.matches('button'))))) scheduleTaskScan();
+            (change.target.matches(taskControls) || (streaming && change.target.matches('button'))))) scheduleTaskScan();
         continue;
       }
       if(config.longChat && pane && change.removedNodes.length && !change.target.closest?.('[data-turn-transcript],'+composerSel)) {
@@ -421,7 +421,7 @@ function mountConversation() {
       if(streaming && (change.target.closest?.('[data-activity-text-slot]') ||
         (change.removedNodes.length && [...change.removedNodes].some(n=>n.nodeType===1 && n.matches(taskDetails)))))scheduleTaskScan();
       if (composer && (!composer.isConnected || (composer.contains(change.target) &&
-          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(stopControl) || node.querySelector(stopControl)))))) scheduleTaskScan();
+          [...change.removedNodes].some(node=>node.nodeType===1 && (node.matches(taskControls) || node.querySelector(taskControls)))))) scheduleTaskScan();
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor)) {

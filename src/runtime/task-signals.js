@@ -10,7 +10,10 @@ const explicitEnd=[taskStop,taskError,'[data-turn-status="completed"]'].join(','
 const taskApproval='[data-approval-pending="true"],[data-approval-request]:not([hidden]),[data-approval-prompt]:not([hidden]),[data-turn-status="waiting_for_approval"]';
 const hasApproval=node=>!!(node?.matches(taskApproval) || node?.querySelector(taskApproval));
 const taskDetails=[taskApproval,'[data-turn-summary-slot]','[data-turn-disclosure-button]','[data-tool-kind]','[data-activity-text-slot]','[data-test-status]','[data-changed-file-count]','[data-changed-file]'].join(',');
-const taskMarkers=[stopControl,taskError,taskStop,taskDone,taskDetails,'[data-turn-transcript]','[data-turn-status]'].join(',');
+// Draft controls can prolong an observed turn but cannot start a task.
+const draftControl = 'button:is([aria-label="引导"],[aria-label="引導"],[aria-label="Steer" i],[aria-label="排队"],[aria-label="排隊"],[aria-label="Queue" i])';
+const taskControls=stopControl+','+draftControl;
+const taskMarkers=[taskControls,taskTerminal,taskDetails,'[data-turn-transcript]','[data-turn-status]'].join(',');
 
 // Use only explicit metrics and the host's short activity status. Never infer
 // a test result from command output, a message, or the absence of an error.
@@ -96,8 +99,8 @@ function mountTaskSignals(rescan) {
       reset();owner=composer;page=scope;
     }
     if (!owner || !pane) return {busy:false,phase:'idle'};
-    const control=hasApproval(owner) ||
-      [...owner.querySelectorAll(stopControl)].some(b=>b.offsetWidth && !inactiveSurface(b));
+    const visibleControl=selector=>[...owner.querySelectorAll(selector)].some(b=>b.offsetWidth && !inactiveSurface(b));
+    const control=hasApproval(owner) || visibleControl(stopControl);
     // Stop is often removed before an approval is answered. Reacquire only
     // the active page's latest turn, including on wake and editor remount.
     if(!control)ended=null;
@@ -112,7 +115,12 @@ function mountTaskSignals(rescan) {
     if(ended && last===ended && terminal)return {busy:false,phase,...details};
     ended=null;
     const waiting=!cancelled && hasApproval(last) && !has(last,taskTerminal);
-    const busy=(control || waiting) && !(terminal && last===tracking);
+    const turn=tracking?.isConnected ? tracking : last!==initialFinal ? last : null;
+    // Steer/Queue can replace Stop during a draft, including a frame after
+    // its removal. Never carry a draft past a terminal result or page switch.
+    const drafting=!control && !waiting && !cancelled && (wasBusy || pending) &&
+      !!turn && visibleControl(draftControl) && !has(turn,taskTerminal);
+    const busy=(control || waiting || drafting) && !(terminal && last===tracking);
     if (!busy && !wasBusy && !pending) return {busy,phase,...details};
     if (busy) {
       if (!wasBusy && !pending) {
@@ -132,7 +140,6 @@ function mountTaskSignals(rescan) {
       }else watchActivity(null);
     } else {
       wasBusy=false;
-      const turn=tracking?.isConnected ? tracking : last!==initialFinal ? last : null;
       if(turn && config.taskIsland) details=readTaskDetails(turn,owner,false);
       if (cancelled || has(turn,taskStop)) finish('stopped');
       else if (has(turn,taskError)) finish('error');
