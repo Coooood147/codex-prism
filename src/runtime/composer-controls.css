@@ -1,4 +1,4 @@
-/* Codex Prism · GPL-3.0-only · 2026-12-14
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Styles stay scoped to the composer and its two native portals. */
 html[data-codex-prism-enabled="1"] {
   --cp-action-end:color-mix(in oklab,var(--cp-tint) 74%,var(--cp-ink));

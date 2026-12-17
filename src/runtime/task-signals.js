@@ -1,4 +1,4 @@
-/* Codex Prism · GPL-3.0-only · 2026-12-14
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Observe controls and state attributes in the active conversation only.
  * A disappearing Stop button alone is not evidence of a successful reply. */
 const stopControl = '[data-stop-response],button:is([aria-label="停止"],[aria-label^="停止生成"],[aria-label^="停止响应"],[aria-label^="停止任务"],[aria-label^="中断"],[aria-label="Stop" i],[aria-label^="Stop generating" i],[aria-label^="Stop response" i],[aria-label^="Interrupt" i])';
@@ -159,5 +159,10 @@ function mountTaskSignals(rescan) {
     for(const node of change.addedNodes)if(node.nodeType===1 && node.matches(taskApproval))return true;
     return false;
   }
-  return {read,affectsTask,refresh:(composer,pane)=>read(composer,pane,null,true),destroy(){reset();owner=page=null;}};
+  return {
+    read,affectsTask,
+    get active(){return wasBusy || pending;},
+    refresh:(composer,pane)=>read(composer,pane,null,true),
+    destroy(){reset();owner=page=null;}
+  };
 }

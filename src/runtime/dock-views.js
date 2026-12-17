@@ -1,4 +1,4 @@
-/* Codex Prism Dock · GPL-3.0-only · 2026-12-14
+/* Codex Prism Dock · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Only trusted paths go into SVG. Filenames and labels are always text nodes. */
 const paths = {
   appearance:'M12 3a9 9 0 1 0 0 18c1.7 0 2.1-1.4 1.3-2.6-1.1-1.7.1-3.5 2.2-3.5H18a3 3 0 0 0 3-3C21 7 17 3 12 3ZM7.4 11h.1m2.4-3.8h.1m4.2.1h.1m2.8 3.2h.1',

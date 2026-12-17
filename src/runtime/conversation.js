@@ -1,4 +1,4 @@
-/* Codex Prism · GPL-3.0-only · 2026-12-14
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Bind the upstream horizon, ripple field and pointer optics to visible Codex
  * surfaces. Never replace transcript nodes or animate historical turns. */
 function mountConversation() {
@@ -408,8 +408,10 @@ function mountConversation() {
           historyWindow.dirty();
           dock?.schedulePosition();
         }
-        if (change.attributeName !== 'aria-label' || (streaming && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
-            (change.target.matches(taskControls) || (streaming && change.target.matches('button'))))) scheduleTaskScan();
+        // The last layout pass can predate a task started during auto-scroll.
+        // Follow that task even when a reused button leaves the control set.
+        if (change.attributeName !== 'aria-label' || (tasks.active && change.target.closest('[data-turn-summary-slot],[data-turn-disclosure-button]')) || (composer?.contains(change.target) &&
+            (change.target.matches(taskControls) || (tasks.active && change.target.matches('button'))))) scheduleTaskScan();
         continue;
       }
       if(config.longChat && pane && change.removedNodes.length && !change.target.closest?.('[data-turn-transcript],'+composerSel)) {

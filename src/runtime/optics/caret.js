@@ -1,5 +1,6 @@
 /* Obsidian Prism © 2026 RMvdesi · GPL-3.0-only · RMvdesi/obsidian-prism @ 7a8f205
- * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings. */
+ * Adapted for Codex Prism, 2026-12-14. Private renderer scope and Codex DOM bindings.
+ * 2026-12-18: derive single-line caret height from the Codex editor paragraph. */
 // Obsidian Prism — FastDOM Smooth Typing Caret Engine
 // Separates measure & mutate phases with zero forced layout reflow.
 

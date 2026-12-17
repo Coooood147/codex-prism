@@ -1,4 +1,4 @@
-/* Codex Prism · GPL-3.0-only · 2026-12-14
+/* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Keep native editing, removal, slider and model actions. Observe only the
  * visible composer and the tooltip that its context gauge actually describes. */
 const menuTrigger='[aria-haspopup="menu"],[aria-haspopup="listbox"],[data-selected-reasoning-effort],[data-composer-navigation-target="reasoning"]';

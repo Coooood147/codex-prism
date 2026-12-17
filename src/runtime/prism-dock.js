@@ -1,4 +1,4 @@
-/* Codex Prism Dock · GPL-3.0-only · 2026-12-14
+/* Codex Prism Dock · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Port of the RMvdesi/obsidian-prism drawer, adapted to Codex window controls. */
 function mountPrismDock() {
   const host = el('div');

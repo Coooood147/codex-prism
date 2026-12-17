@@ -1,5 +1,5 @@
 Codex Prism — Optical UI, Wallpaper Studio & Pixel Companions for OpenAI Codex Desktop
-Derivative / Port Notice (Modified: 2026-12-15 by XiGuaOhh)
+Derivative / Port Notice (Modified: 2026-12-18 by XiGuaOhh)
 Original Upstream Work: Obsidian Prism (https://github.com/RMvdesi/obsidian-prism)
 Copyright (C) 2026 RMvdesi
 
@@ -12,6 +12,13 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-18 (v0.3.6) Codex Prism adapted the smooth caret to the
+    empty editor line and restored pet canvases before window focus.
+    Added an opt-in local usage heatmap, draft-aware task feedback,
+    Windows junction handling and manual shortcut recovery.
+  - 2026-12-18 (v0.3.4 and v0.3.5) Revised task feedback, elapsed time
+    and per-conversation state across windows and cached pages.
+  - 2026-12-16 (v0.3.3) Added local shortcut icon preservation and repair.
   - 2026-12-15 (v0.3.2): Separated new chat character ripples
     from video pauses and clarified switch descriptions across the Dock.
   - 2026-12-15 (v0.3.1): Revised scroll scheduling, companion

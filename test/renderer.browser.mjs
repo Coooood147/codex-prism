@@ -1904,6 +1904,30 @@ test('a reused button starts a task during auto-scroll, but a draft alone stays 
   }
 });
 
+test('a draft returning to Send during continuous scroll releases an unconfirmed task',async t=>{
+  const page=await fixture(t,{...workSettings,freezeOnScroll:false});
+  await page.evaluate(()=>{
+    const timeline=document.querySelector('[data-app-action-timeline-scroll]');
+    const scroll=()=>timeline.dispatchEvent(new Event('scroll'));
+    scroll();window.prismTestScroll=setInterval(scroll,35);
+    timeline.insertAdjacentHTML('beforeend','<article data-turn-transcript><span data-activity-text-slot>正在编辑</span></article>');
+    const editor=document.querySelector('[data-composer-surface-variant]');
+    editor.insertAdjacentHTML('beforeend','<button id="reuse" aria-label="Stop"></button>');
+  });
+  try {
+    await untilTask(page,'editing');
+    const relabel=label=>page.locator('#reuse').evaluate((el,value)=>el.setAttribute('aria-label',value),label);
+    await relabel('Queue');
+    await page.waitForTimeout(250);
+    await relabel('Send');
+    await page.waitForSelector('#codex-prism-task-island',{state:'detached',timeout:2500});
+    assert.equal(await page.locator('[data-cp-scrolling]').count(),1);
+    assert.equal(await page.locator('.cp-task-flow').count(),0);
+  } finally {
+    await page.evaluate(()=>clearInterval(window.prismTestScroll));
+  }
+});
+
 test('cancelling a turn takes priority over an active draft',async t=>{
   const page=await fixture(t,workSettings);
   await taskStart(page);await untilTask(page,'editing');
