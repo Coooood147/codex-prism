@@ -19,27 +19,27 @@
 
 ---
 
-## v0.3.6 本地体验版
+## v0.3.6 下载与升级
 
-**跨盘安装**　商店版 Codex 放在其他盘，Prism 一直等待连接时，可以完整升级，或双击独立的 `Repair-Prism-Drive.cmd`。工具会通过 Prism 启动器定位安装目录。未找到时，可放到原 Prism 的 `package.json` 旁运行。支持 v0.2.0 至 v0.3.5 原版，离线核对文件后仅更新 `src/platform/win-codex-native.cs`，原件保留在同目录的 `.cs.prism-backup` 文件中。不会覆盖自定义代码、修改 Codex 或关闭正在运行的会话。使用 Git 升级前留意该文件的本地改动。
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Codex-Prism-v0.3.6-Windows.zip) · [一键跨盘修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Drive.cmd) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.6)
 
-**热更新范围**　平滑光标和首页热力图随签名界面包提供。跨盘识别属于 Windows 后台，需要独立修复工具或完整升级。以下下载链接仍指向已发布的正式版。
+**本次更新**　首页输入框上方可显示用量热力图。修复空输入框光标偏下、写草稿时任务胶囊消失和切换桌面后桌宠堆叠散开的问题。
 
-## v0.3.5 下载与升级
+**已安装 v0.2.0 至 v0.3.5**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.6** 并确认。设置和壁纸会保留，支持一次离线回退。热更新保留原后台，无需逐版升级。
 
-[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5)
+**首次安装或需要新版启动入口**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留安装目录和原有壁纸图库，无需先卸载。使用 Git 的用户请参阅[升级步骤](./CHANGELOG.md)。
 
-**本次更新**　修复多会话同时运行时的确认提示丢失、计时归零和缓存命中率串到其他会话的问题。滚动期间启动的任务也能及时显示状态。
+**只想修复白纸图标**　下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。已有用户无需重装、升级界面或使用管理员权限。
 
-**已安装 v0.2.0 至 v0.3.4**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.5** 并确认。设置和壁纸会保留，支持一次离线回退。热更新保留原后台，无需逐版升级。
+### 跨盘安装与快捷方式
 
-**首次安装或需要面板内直接修复**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留安装目录和原有壁纸图库，无需先卸载。使用 Git 的用户请参阅[升级步骤](./CHANGELOG.md)。
+**跨盘安装**　商店版 Codex 放在其他盘，Prism 一直等待连接时，可以完整升级，或双击独立的 [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Drive.cmd)。工具会通过 Prism 启动器定位安装目录。未找到时，可放到原 Prism 的 `package.json` 旁运行。支持 v0.2.0 至 v0.3.5 原版，离线核对文件后仅更新 `src/platform/win-codex-native.cs`，原件保留在同目录的 `.cs.prism-backup` 文件中。不会覆盖自定义代码、修改 Codex 或关闭正在运行的会话。使用 Git 升级前留意该文件的本地改动。
 
-**只想修复白纸图标**　下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。已有用户无需重装、升级界面或使用管理员权限。
+**热更新范围**　光标、热力图、桌宠和任务胶囊随签名界面包更新。跨盘识别需要独立修复工具或完整升级。商店更新后的一次重试提示需要完整安装以更新启动脚本。
 
 ### 开始菜单图标
 
-完整安装 v0.3.5 会把本机 Codex 图标保存到 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店更新清理旧版本目录后，快捷方式仍可使用这份副本。需要刷新时，按 **Alt + Shift + P → 系统 → 开始菜单图标 → 修复图标**。
+完整安装 v0.3.6 会把本机 Codex 图标保存到 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店更新清理旧版本目录后，快捷方式仍可使用这份副本。需要刷新时，按 **Alt + Shift + P → 系统 → 开始菜单图标 → 修复图标**。
 
 工具只处理当前用户开始菜单中的 **Codex (Prism)**，保留名称和自定义图标，不改动官方应用、桌面副本或任务栏固定项。界面回退不会撤销本地修复。
 
@@ -190,12 +190,12 @@ npm run probe
 ### 日常使用
 - 按 **`Alt + Shift + P`**（或点击标题栏右侧棱镜图标）打开/收起 **Prism Dock**。
 - 日常请通过开始菜单 **`Codex (Prism)`**（或 `npm run launch`）打开 Codex。微软商店更新后，Codex 可能未带本地调试端口重开。若 Prism 消失，请打开 **`Codex (Prism)`**。快捷方式发现 Codex 正在运行但没有已验证的端口（`focused_bare`）时，会提示「重试」或「取消」。启动过程中或从官方入口打开后也可能出现此提示。
-- 如果 Codex 正在启动，请先稍候。若仍需恢复，请完成当前工作，从系统托盘退出 Codex，再选「重试」。这只会重新执行一次正常启动流程；若实例仍在运行，只会聚焦。默认「取消」，两分钟超时也不会再操作。Prism 不会预约在退出后重启。
+- 如果 Codex 正在启动，请先稍候。若仍需恢复，请完成当前工作，从系统托盘退出 Codex，再选「重试」。这只会重新执行一次正常启动流程。若实例仍在运行，只会聚焦。默认「取消」，两分钟超时也不会再操作。Prism 不会预约在退出后重启。
 - 提示需要用此版本安装快捷方式。使用旧快捷方式、重试失败或运行 `npm run launch`（无弹窗）时，可从托盘彻底退出后通过 **`Codex (Prism)`** 重开或重新运行命令。仍未挂载时请用 `npm run doctor` 排查。
 
 ### 界面热更新
 
-v0.2.0 至 v0.3.4 均可直接热更新到 v0.3.5，已热更新过的用户也能继续升级。无需手动下载 JSON。后台保留原版本。旧版后台运行新版界面时，用量显示偏好保存在本机，完整升级后首次修改设置时迁移。网络重试和多窗口诊断需要 v0.2.3 或更高版本的完整包。
+v0.2.0 至 v0.3.5 均可直接热更新到 v0.3.6，已热更新过的用户也能继续升级。无需手动下载 JSON。后台保留原版本。旧版后台运行新版界面时，用量显示偏好保存在本机，完整升级后首次修改设置时迁移。网络重试和多窗口诊断需要 v0.2.3 或更高版本的完整包。
 
 1. 按 **Alt + Shift + P**，进入 **系统 → 界面热更新**。点击 **检查更新** 才会请求 [项目的正式发布版本](https://github.com/XiGuaOhh/codex-prism/releases)。启动、打开面板和空闲时都不会自动检查。
 2. 核对版本和大小，选择更新并确认。确认后，守护进程下载界面包，验证维护者签名、版本和文件列表，再在已连接的主窗口、独立对话窗口切换。无需关闭 Codex。壁纸可能短暂重新载入。请先完成壁纸导入。

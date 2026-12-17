@@ -19,7 +19,19 @@
 
 ---
 
-## v0.3.6 local preview
+## Get v0.3.6
+
+[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Codex-Prism-v0.3.6-Windows.zip) · [Standalone drive repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Drive.cmd) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.6)
+
+**What’s new**　An optional usage heatmap above the home composer, an aligned caret for empty editors, continuous task feedback while drafting and pet stacks that survive desktop switches.
+
+**On v0.2.0 through v0.3.5**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.6** and confirm. Settings and wallpapers are preserved. One offline rollback is available. Your existing service stays in place. You can skip intermediate versions.
+
+**For a new installation or the updated shortcut**, extract the Windows ZIP into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep the folder and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for Git checkouts.
+
+**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
+
+### Usage heatmap and Windows recovery
 
 **Home heatmap**. Open **Alt + Shift + P → Appearance → Usage heatmap** to start daily tracking. It is off by default. You can hide the card independently, pause tracking or clear its data. Hover a day or focus the grid and use the arrow keys. Choose 7 days, 30 days or all retained days.
 
@@ -27,23 +39,13 @@ Prism adds input and output, counting cached input once. It uses the latest requ
 
 Only daily totals and session counts for up to 365 days are saved in the local Codex profile. Windows coordinate through transient fingerprints and counters. The heatmap never scans chats, stores session IDs or uploads data. Clear history before uninstalling to delete the calendar.
 
-**Store installs on another drive**. The live UI update covers the heatmap and caret. The Windows process check requires a full upgrade or the offline `Repair-Prism-Drive.cmd` for v0.2.0 through v0.3.5. It locates the installed Prism helper, checks its original hash and keeps a `.prism-backup` copy. It preserves custom files and leaves the official app untouched. The downloads below refer to the latest public release.
+**Store installs on another drive**　Use a full upgrade or the offline [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Drive.cmd) for v0.2.0 through v0.3.5. It locates the installed Prism helper, checks its original hash and keeps a `.prism-backup` copy. It preserves custom files and leaves the official app untouched. If automatic detection fails, place the tool next to the installed Prism `package.json` and run it again.
 
-## Get v0.3.5
-
-[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5)
-
-**What’s new**　Pending approvals, timers and usage now follow the active chat when several tasks run at once. Tasks that start during scrolling also show status updates.
-
-**On v0.2.0 through v0.3.4**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.5** and confirm. Settings and wallpapers are preserved. One offline rollback is available. Your existing service stays in place. You can skip intermediate versions.
-
-**For a new installation or direct repair in the dock**, extract the Windows ZIP into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep the folder and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for Git checkouts.
-
-**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
+**Live UI updates**　These cover the heatmap, caret, pets and task feedback. The new shortcut prompt for one manual retry requires the full installer.
 
 ### Start menu icon
 
-A full v0.3.5 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
+A full v0.3.6 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
 
 The tool only targets the current user’s **Codex (Prism)** Start menu shortcut. It preserves the name and custom icons. The official app, desktop copies and taskbar pins stay untouched. Rolling back the UI leaves the repair in place.
 
@@ -186,12 +188,12 @@ npm run probe
 - Press **`Alt + Shift + P`** (or click the Prism icon in the title bar) to toggle **Prism Dock**.
 - Launch Codex from Start Menu **`Codex (Prism)`** (or run `npm run launch`) so the local loopback debugging port is enabled on startup.
 - A Store update can reopen Codex without the local debugging port. If Prism disappears, open **`Codex (Prism)`**. When the shortcut finds Codex running without a verified port (`focused_bare`), it offers **Retry** or **Cancel**. This can also happen during startup or after using the official shortcut.
-- If Codex is starting, wait first. If needed, finish your work, quit Codex from the system tray, then select **Retry**. This runs the normal launcher once; a still-running instance is only focused. **Cancel** (the default) or a two-minute timeout does nothing further. Prism never schedules a restart on exit.
+- If Codex is starting, wait first. If needed, finish your work, quit Codex from the system tray, then select **Retry**. This runs the normal launcher once. A still-running instance is only focused. **Cancel** (the default) or a two-minute timeout does nothing further. Prism never schedules a restart on exit.
 - The prompt requires a shortcut installed with this version. For older shortcuts, a failed retry, or `npm run launch` (no dialog), fully quit from the tray and reopen via **`Codex (Prism)`** or rerun the command. Check `npm run doctor` if Prism still does not attach.
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.3.4, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
+You can update directly from v0.2.0 through v0.3.5, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.
