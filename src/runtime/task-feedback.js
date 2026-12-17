@@ -3,27 +3,29 @@
  * controls, no reading messages, no simulated sends or approvals. */
 // A monotonic clock with a common epoch for the main and detached windows.
 const taskNow=()=>performance.timeOrigin+performance.now();
-function mountTaskClocks(onEarlier){
+function mountTaskClocks(isActive,onChange){
   const records=new Map();
-  let nodes=new WeakMap(),channel;
+  let nodes,channel;
   const valid=id=>typeof id==='string' && /^[\w-]{1,100}$/.test(id);
-  const uuid=id=>/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
   const enabled=()=>config.enabled && config.taskIsland && !disposed;
-  const plausible=at=>Number.isFinite(at) && at<=taskNow() && taskNow()-at<7*86400000;
-  // Same-origin windows from this daemon only. Send salted fingerprints and
-  // a start time once on discovery, never a stream of ticks or raw IDs.
+  const plausible=at=>Number.isFinite(at) && at<=taskNow()+1000 && taskNow()-at<7*86400000;
+  // Same-origin windows from this daemon only. Exchange fingerprints,
+  // time and its source on discovery or correction, never a stream of ticks.
   async function token(id){
     const bytes=new TextEncoder().encode(instance+'\n'+id);
     const hash=await win.crypto.subtle.digest('SHA-256',bytes);
     return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('');
   }
   function send(record,ask){
-    if(channel && record.token)channel.postMessage({turn:record.token,group:record.group,at:record.at,ask});
+    if(channel && record.token)channel.postMessage({turn:record.token,group:record.group,at:record.at,reported:record.reported,ask});
   }
-  function earlier(record,at){
-    if(at>=record.at)return;
-    record.at=at;
-    onEarlier(record);
+  // A host timestamp beats either window's first observation, even if later.
+  // Only compare time order among equally reliable sources.
+  function correct(record,at,reported){
+    if(record.reported!==reported ? !reported : at>=record.at)return false;
+    record.at=at;record.reported=reported;
+    onChange(record);
+    return true;
   }
   function receive({data}){
     if(!enabled() || !data?.turn || !plausible(data.at) || typeof data.ask!=='boolean' ||
@@ -33,7 +35,7 @@ function mountTaskClocks(onEarlier){
       if(item.token!==data.turn)continue;
       // A detached conversation can lack a sidebar. Only a unique UUID
       // can bridge that gap. Never merge two known, different threads.
-      if(item.group!==data.group && ((item.group && data.group) || !uuid(item.id)))continue;
+      if(item.group && data.group ? item.group!==data.group : !taskUUID(item.id))continue;
       if(match)return;
       match=item;
     }
@@ -41,8 +43,9 @@ function mountTaskClocks(onEarlier){
     // A sidebar-free window must retain the owner of an inherited start
     // before it can answer a third window.
     if(!match.group && data.group)match.group=data.group;
-    if(data.ask && match.at<data.at)send(match,false);
-    else earlier(match,data.at);
+    const reported=data.reported===true;
+    if(!correct(match,data.at,reported) && data.ask &&
+        (match.reported!==reported || match.at<data.at))send(match,false);
   }
   async function connect(record){
     if(!win.BroadcastChannel || !win.crypto?.subtle)return;
@@ -51,82 +54,143 @@ function mountTaskClocks(onEarlier){
         channel=new win.BroadcastChannel('codex-prism:task-clock-v1:'+instance);
         channel.onmessage=receive;
       }
+      const key=record.key;
       const [turn,group]=await Promise.all([token(record.id),record.scope?token(record.scope):'']);
-      if(!enabled() || records.get(record.key)!==record)return;
+      if(!enabled() || records.get(key)!==record)return;
       record.token=turn;record.group=group;
       send(record,true);
     }catch{ /* Local clocks still work when window messaging is unavailable. */ }
   }
-  function remember(scope,id,at){
+  // A UUID can arrive through the page or the start event first. A sidebar
+  // row may still be showing the previous thread. Only bind an unambiguous
+  // match, and never collapse two distinct owners reported by the host.
+  function uniqueTurn(id){
+    if(!taskUUID(id))return;
+    let match;
+    for(const item of records.values())if(item.id===id){
+      if(match)return;
+      match=item;
+    }
+    return match;
+  }
+  function makeRoom(){
+    if(records.size<64)return;
+    // Closed background views can miss terminal events. Evict a notification
+    // with no visible turn first, never the currently displayed task.
+    let oldest;
+    for(const item of records.values()){
+      if(isActive(item))continue;
+      if(!item.seen){records.delete(item.key);return;}
+      oldest??=item;
+    }
+    if(oldest)records.delete(oldest.key);
+  }
+  function remember(scope,id,at,{fromHost=false,reported=false}={}){
     const key=scope+'/'+id;
     let record=records.get(key);
     if(!record){
-      record={key,scope,id,at};
-      // Finished background pages may disappear without a completion event.
-      if(records.size>=64)records.delete(records.keys().next().value);
+      const match=uniqueTurn(id);
+      if(match && (!fromHost || !match.confirmed)){
+        record=match;
+        if(scope && (fromHost || !record.scope)){
+          records.delete(record.key);
+          record.key=key;record.scope=scope;
+          record.token=record.group=null;
+          records.set(key,record);
+          connect(record);
+        }
+      }
+    }
+    if(!record){
+      record={key,scope,id,at,reported};
+      makeRoom();
       records.set(key,record);
       connect(record);
-    }else if(at<record.at){
-      earlier(record,at);
-      send(record,false);
-    }
+    }else if(correct(record,at,reported))send(record,false);
+    if(fromHost)record.confirmed=true;
     return record;
   }
   listen(win,'message',event=>{
     const msg=event.data;
-    if(msg?.type!=='mcp-notification' || msg.method!=='turn/started' || !enabled() ||
+    if(msg?.type!=='mcp-notification' || (msg.method!=='turn/started' && msg.method!=='turn/completed') || !enabled() ||
        event.source!==win || event.origin!==win.location.origin)return;
     const {threadId,turnId,turn}=msg.params||{};
     const id=turnId || turn?.id;
     if(!valid(id) || !valid(threadId))return;
+    const scope=taskThread(msg.hostId,threadId);
+    if(msg.method==='turn/completed'){
+      const record=records.get(scope+'/'+id);
+      // Keep the visible clock until the host renders its final state.
+      if(record && !isActive(record))records.delete(record.key);
+      return;
+    }
     const raw=turn?.startedAtMs ?? turn?.startedAt;
     const at=Number.isFinite(raw) && raw<1e11?raw*1000:raw;
-    remember((msg.hostId||'local')+':'+threadId,id,plausible(at)?at:taskNow());
+    const reported=plausible(at);
+    remember(scope,id,reported?Math.min(at,taskNow()):taskNow(),{fromHost:true,reported});
   });
   function resolve(box,turn,previous){
     if(!enabled())return previous || {at:taskNow()};
     const id=turn?.closest('[data-content-search-turn-key]')?.dataset.contentSearchTurnKey || turn?.dataset.turnId;
+    nodes??=new WeakMap();
     const saved=nodes.get(turn);
-    if(saved && saved.id===id && (!saved.key || records.get(saved.key)===saved))return saved;
+    if(saved && saved.id===id && taskUUID(id) && records.get(saved.key)===saved)return saved;
     // The Stop button can appear before its transcript. Carry that provisional
     // start into the first identifiable turn, never into a different one.
-    const at=previous && !previous.key?previous.at:taskNow();
+    const at=previous && !previous.id?previous.at:taskNow();
     if(!valid(id)){
+      if(!turn && !previous){
+        // A switch may mount the editor first. Only borrow a start when the
+        // selected thread has exactly one unseen host event. Never use that
+        // estimate to re-key another turn when the transcript arrives.
+        const scope=rowThread(selectedTaskRow(box));
+        const starts=scope && [...records.values()].filter(item=>item.scope===scope && item.confirmed && !item.seen);
+        if(starts?.length===1)return {id:starts[0].id,at:starts[0].at};
+      }
       const fallback=previous || {at};
       if(turn)nodes.set(turn,fallback);
       return fallback;
     }
-    const row=(box.closest('[data-app-shell-frame]')||doc).querySelector(
-      '[data-app-action-sidebar-thread-selected="true"][data-app-action-sidebar-thread-id]');
-    const thread=row?.dataset.appActionSidebarThreadId;
-    const host=row?.dataset.appActionSidebarThreadHostId || 'local';
-    const scope=thread ? (thread.startsWith(host+':')?thread:host+':'+thread) : '';
-    const matches=!scope && uuid(id)?[...records.values()].filter(r=>r.id===id):[];
-    const record=matches.length===1?matches[0]:remember(scope,id,at);
+    const scope=rowThread(selectedTaskRow(box));
+    if(!scope && !taskUUID(id)){
+      // Short IDs can repeat across chats. Without an owner they belong
+      // to this mounted view only, never the shared map or channel.
+      const view=taskPage(box,box.closest('main')||box);
+      if(saved?.id===id && saved.view===view)return saved;
+      const local={id,view,at};
+      nodes.set(turn,local);
+      return local;
+    }
+    const record=remember(scope,id,at);
+    record.seen=true;
     nodes.set(turn,record);
     return record;
   }
   function finish(record,turn){
     if(record?.key && records.get(record.key)===record)records.delete(record.key);
-    if(turn)nodes.delete(turn);
+    if(turn)nodes?.delete(turn);
   }
   function clear(){
     channel?.close();channel=null;
-    if(records.size){records.clear();nodes=new WeakMap();}
+    records.clear();nodes=null;
   }
   return {resolve,finish,clear};
 }
-function mountTaskFeedback() {
+function mountTaskFeedback(away) {
   let box,pane,bar,chip,label,clock,meta,glyph,beam,flowAnim,enter,expiry,clockTimer;
   let live={phase:'idle'}, demo, started=0, stamp='', lastPhase='idle', placed=false;
   const size=new ResizeObserver(position);
   // A first send can replace the home composer with a new thread composer.
   // Remember only its timing. A confirmed running state still gates the effect.
   let intent=-Infinity, timing;
-  const clocks=mountTaskClocks(record=>{
-    if(record!==timing || demo || live.phase!=='working')return;
-    started=record.at;
+  function setStart(at){
+    if(started===at)return;
+    started=at;
     if(clock)tick();
+  }
+  const isActive=record=>record===timing && live.phase==='working';
+  const clocks=mountTaskClocks(isActive,record=>{
+    if(!demo && isActive(record))setStart(record.at);
   });
   listen(doc,'keydown',e=>{
     if(e.key==='Enter' && !e.shiftKey && !e.isComposing && box?.contains(e.target))intent=performance.now();
@@ -140,7 +204,7 @@ function mountTaskFeedback() {
   }
   function sweep(end=false){
     stopFlow();
-    if(!config.taskFlow || !moving() || !box?.isConnected || doc.hidden)return;
+    if(!config.taskFlow || !moving() || !box?.isConnected || doc.hidden || away())return;
     const w=box.offsetWidth,h=box.offsetHeight;
     if(w<40 || h<16)return;
     const ns='http://www.w3.org/2000/svg';
@@ -267,8 +331,7 @@ function mountTaskFeedback() {
     const phase=state.phase;
     if(phase!==lastPhase || trigger){
       if(phase==='working'){
-        started=demo?taskNow():timing.at;
-        if(clock)tick();
+        if(demo)setStart(taskNow());
         if(trigger)sweep();
       } else if(phase==='done' && lastPhase==='working')sweep(true);
       else stopFlow();
@@ -299,10 +362,7 @@ function mountTaskFeedback() {
     if(began)intent=-Infinity;
     if(state.phase==='working'){
       const next=clocks.resolve(box,state.turn,began?null:timing);
-      if(!demo && next!==timing){
-        started=next.at;
-        if(clock)tick();
-      }
+      if(!demo)setStart(next.at);
       timing=next;
     }else if(live.phase==='working' && state.phase!=='idle'){
       clocks.finish(timing,live.turn);
@@ -325,5 +385,5 @@ function mountTaskFeedback() {
     return true;
   }
   listen(win,'resize',position);
-  return {apply,preview,clear,suspend:clear};
+  return {apply,preview,clear,stopFlow,suspend:clear};
 }

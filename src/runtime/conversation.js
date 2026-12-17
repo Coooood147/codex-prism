@@ -18,6 +18,7 @@ function mountConversation() {
     away = next;
     setAttr(de,'data-codex-prism-win-blur',away?'1':null);
     if (away) {
+      feedback.stopFlow();
       cancelAnimationFrame(frameId); frameId=wakeUntil=0;
       rim?.cancelPendingRaf();
     } else if (!sleeping) resume();
@@ -36,7 +37,7 @@ function mountConversation() {
   },()=>scrolled);
   const pacer=createFramePacer();
   const glass = mountLiquidGlass(pacer,()=>typing || scrolled);
-  const feedback=mountTaskFeedback();
+  const feedback=mountTaskFeedback(()=>away);
   const historyWindow=mountHistoryWindow(()=>{
     if(!rim || sleeping || disposed)return;
     rimDirty=true;
@@ -369,7 +370,7 @@ function mountConversation() {
     if (!rescanId && !disposed) rescanId = requestAnimationFrame(scan);
   }
   // Continuous scrolling can last longer than a whole task. Coalesce only
-  // its signals here, leaving geometry and transcript discovery for endScroll.
+  // its signals here, leaving geometry and history maintenance for endScroll.
   function scheduleTaskScan(){
     scheduleScan();
     if(!scrolled || taskTimer || disposed || sleeping || doc.hidden)return;
@@ -386,12 +387,17 @@ function mountConversation() {
     for (const change of changes) {
       // Virtualized navigation rows never contain a conversation surface.
       if (change.target.closest?.(sidebarSurface)) continue;
+      // Cached pages reconcile when activated. Their background task traffic
+      // must not run the foreground layout or approval checks.
+      if(change.attributeName!=='data-app-shell-active-page' &&
+          change.target.closest?.('[data-app-shell-active-page="false"]'))continue;
       // One reconciliation after a burst of recycled turns. Don't walk each
       // newly added subtree for markers that cannot be painted mid-scroll.
       if(scrolled && change.type==='childList' && composer?.isConnected &&
           change.target.closest?.('[data-app-action-timeline-scroll]') &&
           !composer.contains(change.target) && !change.target.closest('[data-thread-scroll-footer]')){
         pendingScan=rimDirty=true;
+        if(!taskTimer && tasks.affectsTask(change))scheduleTaskScan();
         if(config.longChat && !change.target.closest('[data-turn-transcript]'))historyWindow.dirty();
         continue;
       }
@@ -421,7 +427,7 @@ function mountConversation() {
           if (el.matches(titlebarSel) || el.querySelector(titlebarSel)) dock?.schedulePosition();
           if(config.longChat && (el.hasAttribute('data-turn-transcript') || el.querySelector('[data-turn-transcript]')))historyWindow.dirty();
           if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
-          if(scrolled && composer?.contains(el))scheduleTaskScan();else scheduleScan();
+          if(scrolled && (composer?.contains(el) || tasks.affectsTask(change)))scheduleTaskScan();else scheduleScan();
         }
         if (moving() && !config.reduceCodexMotion && !paused() && streaming && count < 4 && el.matches(liveBlock) && pane?.contains(el) && !el.closest('[data-app-shell-active-page="false"]')) {
           animate(el,[{opacity:.35,translate:'0 3px'},{opacity:1,translate:'0 0'}],

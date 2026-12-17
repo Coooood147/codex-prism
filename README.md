@@ -19,21 +19,21 @@
 
 ---
 
-## Get v0.3.4
+## Get v0.3.5
 
-[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Codex-Prism-v0.3.4-Windows.zip) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.4)
+[Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5)
 
-**What’s new**　The task indicator stays responsive during scrolling and window switches. Each turn keeps its own timer across chats and detached windows.
+**What’s new**　Pending approvals, timers and usage now follow the active chat when several tasks run at once. Tasks that start during scrolling also show status updates.
 
-**On v0.2.0 through v0.3.3**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.4** and confirm. Settings and wallpapers are preserved. One offline rollback is available. Your existing service stays in place. You can skip intermediate versions.
+**On v0.2.0 through v0.3.4**, press **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.5** and confirm. Settings and wallpapers are preserved. One offline rollback is available. Your existing service stays in place. You can skip intermediate versions.
 
 **For a new installation or direct repair in the dock**, extract the Windows ZIP into a permanent folder and run `npm.cmd run install:codex` next to `package.json`. Keep the folder and wallpaper library. See the [upgrade guide](./CHANGELOG.md) for Git checkouts.
 
-**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
+**Blank Start menu icon?** Download and double-click [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) once, then reopen Start. Existing users can run the tool without reinstalling, updating the UI or using an administrator account.
 
 ### Start menu icon
 
-A full v0.3.4 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
+A full v0.3.5 installation saves the installed app icon at `%USERPROFILE%\.codex-prism\CodexPrism.ico`. The shortcut keeps working when Store updates remove older packages. To refresh the copy, press **Alt + Shift + P → System → Start menu icon → Repair icon**.
 
 The tool only targets the current user’s **Codex (Prism)** Start menu shortcut. It preserves the name and custom icons. The official app, desktop copies and taskbar pins stay untouched. Rolling back the UI leaves the repair in place.
 
@@ -116,7 +116,7 @@ Open **Alt + Shift + P → Motion**. Each of the seven switches below starts on 
 
 Prism uses current-turn status markers, short activity labels and accessibility labels. Missing details fall back to a general working state. Choose Smooth or Ultra for animation. Reduced motion keeps status feedback static.
 
-In v0.3.4 each turn has its own timer. Prism uses the start time from Codex when available, otherwise the earliest time Prism saw the task running. Main and detached windows exchange only hashed identifiers and start times in memory on this device. Closing all windows clears the timers. Without a turn identifier, timing stays local to the current view.
+Each turn has its own timer. Prism uses the start time from Codex when available and corrects the initial estimate if that time arrives later. Main and detached windows exchange only hashed identifiers, start times and a flag indicating the time source in memory on this device. Closing all windows clears the timers. Timing stays local to the current view if the turn identifier is missing or a short identifier has no known owner.
 
 | Rendering | Behavior |
 | --- | --- |
@@ -179,7 +179,7 @@ npm run probe
 
 ### Live UI updates
 
-You can update directly from v0.2.0 through v0.3.3, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
+You can update directly from v0.2.0 through v0.3.4, including installations that already received a live UI update. The service keeps its original version. Prism saves the usage display preferences locally on older hosts. A full installation migrates them the next time you save a setting. Network retries and multi-window diagnostics require a full installation of v0.2.3 or later.
 
 1. Open **Alt + Shift + P → System → Live UI updates**. Choose **Check for updates** to request the latest [stable GitHub release](https://github.com/XiGuaOhh/codex-prism/releases). There are no automatic checks.
 2. Review the version and size, then confirm. The daemon downloads the UI package and validates the publisher signature, version and file list. It switches connected main and detached chat windows without closing Codex. Wallpapers can briefly reload. Finish any wallpaper import first.

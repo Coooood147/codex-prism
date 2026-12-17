@@ -8,7 +8,6 @@ const menuTarget=menuTrigger+','+menuSurface+',[data-model-picker-view-toggle],[
 // transcripts or request session history. No timer, network, or host writes.
 function mountUsageCapsule(schedule) {
   let box, bar, fields, anchor, listener=false, flags='', sample=null, owner=null;
-  const selected='[data-app-action-sidebar-thread-selected="true"][data-app-action-sidebar-thread-id]';
   const size=new ResizeObserver(schedule);
   const identity=new MutationObserver(()=>{
     if(owner && !owns(owner)){reset();schedule();}
@@ -22,21 +21,31 @@ function mountUsageCapsule(schedule) {
       if(field && field.textContent!=='—')field.textContent='—';
     }
   }
+  const currentPage=()=>taskPage(box,box?.closest('main') || box?.parentElement);
   function owns(ref){
-    if(!ref.node.isConnected || ref.node.closest('[data-app-shell-active-page="false"]'))return false;
-    if(ref.key)return ref.node.dataset.contentSearchTurnKey===ref.key;
-    return ref.node.matches(selected) && ref.node.dataset.appActionSidebarThreadId===ref.thread;
+    if(!ref.node.isConnected || ref.page!==currentPage() || inactiveSurface(ref.node))return false;
+    if(ref.key)return ref.page.contains(ref.node) && taskKey(ref.node)===ref.key;
+    return ref.node.matches(taskRow) && rowThread(ref.node)===ref.thread;
   }
   function resolve(host,id,turn){
-    const page=box.closest('[data-app-shell-active-page],main') || box.parentElement;
-    if(!page || page.closest('[data-app-shell-active-page="false"]'))return null;
-    const row=(box.closest('[data-app-shell-frame]')||doc).querySelector(selected);
-    const thread=row?.dataset.appActionSidebarThreadId;
-    if(row && (!row.dataset.appActionSidebarThreadHostId || row.dataset.appActionSidebarThreadHostId===host) &&
-        (thread===id || thread===host+':'+id))return {node:row,thread};
-    // Detached windows and virtualized sidebars can have no matching row.
-    const node=page.querySelector('[data-content-search-turn-key="'+CSS.escape(turn)+'"]');
-    return node && !node.closest('[data-app-shell-active-page="false"]') ? {node,key:turn} : null;
+    const page=currentPage();
+    if(!page || inactiveSurface(box))return null;
+    // The sidebar can still select A when B is already on screen. A visible
+    // turn wins. Never accept a row-only match against contradictory evidence.
+    const nodes=page.querySelectorAll(taskKeyNode);
+    const thread=taskThread(host,id);
+    for(let i=nodes.length-1;i>=0;i--){
+      const node=nodes[i];
+      if(inactiveSurface(node))continue;
+      if(taskKey(node)!==turn)return null;
+      if(!taskUUID(turn)){
+        const selected=rowThread(selectedTaskRow(box));
+        if(selected && selected!==thread)return null;
+      }
+      return {page,node,key:turn,thread};
+    }
+    const row=selectedTaskRow(box);
+    return row && rowThread(row)===thread ? {page,node:row,thread} : null;
   }
   function cacheData(counts){
     if(!config.cacheHitRate)return null;
@@ -132,7 +141,7 @@ function mountUsageCapsule(schedule) {
     const {threadId:id,turnId,turn,tokenUsage}=msg.params||{};
     const key=turnId || turn?.id;
     if(![id,key].every(s=>typeof s==='string' && /^[\w-]{1,100}$/.test(s)))return;
-    if(msg.method==='turn/started' && sample?.thread===id && owner && owns(owner)){
+    if(msg.method==='turn/started' && sample?.thread===id && owner?.thread===taskThread(msg.hostId,id) && owns(owner)){
       // The session survives a new turn. Its request and timing baseline do not.
       sample={thread:id,turn:key,session:sample.session,request:null,total:null,speed:null};
       schedule();return;
@@ -160,7 +169,7 @@ function mountUsageCapsule(schedule) {
     if(owner?.node!==ref.node){
       identity.disconnect();
       identity.observe(ref.node,{attributes:true,attributeFilter:['data-app-action-sidebar-thread-id',
-        'data-app-action-sidebar-thread-selected','data-content-search-turn-key']});
+          'data-app-action-sidebar-thread-selected','data-app-action-sidebar-thread-host-id','data-content-search-turn-key','data-turn-id']});
     }
     owner=ref;
     sample={thread:id,turn:key,session,request,speed,total:config.outputTps?total:null,at};

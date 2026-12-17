@@ -1,5 +1,55 @@
 # 更新日志 · Changelog
 
+## [v0.3.5](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5) · 2026-12-18
+
+同时运行多个会话时，任务进度、计时和用量会跟随当前对话。切换窗口后，等待确认的任务也能恢复提示。
+
+### 本次修复
+
+- **等待确认**　修复切换会话、替换输入框或唤醒窗口后，确认提示消失或留在其他会话的问题。
+- **用量与计时**　侧栏选中项更新较晚时，优先按当前轮次匹配，避免旧会话的缓存命中率覆盖新会话。Codex 的开始时间晚到时，会校正计时并同步到同一任务的其他窗口。
+- **长任务**　优先回收后台已结束的记录，避免累计收到 64 轮后台任务后，当前任务的计时归零。缺少会话归属的短编号只在当前视图计时，防止独立窗口串用计时。
+- **滚动与失焦**　持续滚动期间新启动的任务也能显示确认、失败、停止和完成。开启失焦节能时，输入框扫光暂停，任务进度继续更新。
+
+### 已安装 v0.2.0 至 v0.3.4
+
+按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.5** 并确认。已热更新过的用户也可直接升级，无需逐版安装或手动下载 JSON。签名界面包会更新主窗口和独立窗口，保留原后台、设置和壁纸。
+
+面板支持一次离线回退。如果面板打不开，可在原安装目录运行 `npm.cmd run update:reset` 备份更新缓存并恢复自带界面。
+
+### 首次安装或完整升级
+
+下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt)）。适用于 Windows 商店版 Codex Desktop，需要 Node.js 22 或更高版本。解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　以下命令适用于原仓库的 `main` 分支，且 `git status --short` 没有输出。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.3.5
+npm.cmd run stop
+git merge --ff-only v0.3.5
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。保留新安装目录，不要从旧目录再次卸载。
+
+**开始菜单图标变成白纸**　可单独下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。无需重装或使用管理员权限。
+
+### English
+
+Task progress, elapsed time and usage now follow the active conversation even when the sidebar updates late. Pending approvals survive chat switches and window wake-up. Background turns no longer evict the visible task’s timer. When Codex supplies a start time, it corrects the estimate across windows. Tasks started during scrolling show their status, and the input glow respects the setting to pause effects on blur.
+
+**On v0.2.0 through v0.3.4**, open **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.5** and confirm. This works after earlier live updates, preserves your service, settings and wallpapers, and supports one offline rollback.
+
+For a new installation, download the [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) and follow the [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.5/README.md). A [standalone icon repair tool](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) is also available.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.5/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.5/README.md) · [对比 v0.3.4](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.4...v0.3.5)
+
 ## [v0.3.4](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.4) · 2026-12-18
 
 切换会话后，顶部任务胶囊会接着计时。即使滚动对话或切到其他窗口，也能及时看到任务是否需要确认、已完成、已停止或出错。
