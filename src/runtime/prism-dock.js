@@ -225,7 +225,7 @@ function mountPrismDock() {
   function render(force=false) {
     if (!open || disposed) return;
     if (config.hiddenTabs.includes(activeTab)) activeTab='system';
-    const current=JSON.stringify([activeTab,config,mode(),de.lang,motion(),ui.busy,ui.filter]);
+    const current=JSON.stringify([activeTab,config,heat.prefs,mode(),de.lang,motion(),ui.busy,ui.filter]);
     if (!force && current===lastRender) return;
     lastRender=current;
     const focus=shadow.activeElement?.dataset.focus;

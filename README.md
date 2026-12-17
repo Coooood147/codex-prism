@@ -19,6 +19,16 @@
 
 ---
 
+## v0.3.6 local preview
+
+**Home heatmap**. Open **Alt + Shift + P → Appearance → Usage heatmap** to start daily tracking. It is off by default. You can hide the card independently, pause tracking or clear its data. Hover a day or focus the grid and use the arrow keys. Choose 7 days, 30 days or all retained days.
+
+Prism adds input and output, counting cached input once. It uses the latest request from the first report if available and then counts increases per session. Reports can be missed while Prism is closed or disconnected. A session counts once per local day while Prism is running. A restart can count it again. The chart is an activity estimate.
+
+Only daily totals and session counts for up to 365 days are saved in the local Codex profile. Windows coordinate through transient fingerprints and counters. The heatmap never scans chats, stores session IDs or uploads data. Clear history before uninstalling to delete the calendar.
+
+**Store installs on another drive**. The live UI update covers the heatmap and caret. The Windows process check requires a full upgrade or the offline `Repair-Prism-Drive.cmd` for v0.2.0 through v0.3.5. It locates the installed Prism helper, checks its original hash and keeps a `.prism-backup` copy. It preserves custom files and leaves the official app untouched. The downloads below refer to the latest public release.
+
 ## Get v0.3.5
 
 [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5)

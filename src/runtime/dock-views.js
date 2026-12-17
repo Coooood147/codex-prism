@@ -145,6 +145,21 @@ function nativeExportCard(ui) {
     note(text('在设置 → 外观中导入对应主题。仅包含配色和字体，关闭 Prism 后也能用。','Import into the matching theme in Settings → Appearance. Colors and fonts work without Prism.')),manual);
   return group;
 }
+function calendarSettings(ui){
+  const {enabled,show}=heat.prefs;
+  const record=text('记录每日 Token 用量','Track daily token usage');
+  const display=text('首页显示热力图','Show heatmap on home');
+  const clear=text('清空记录','Clear history');
+  return card(heading(text('用量热力图','Usage heatmap')),
+    line(record,toggle(record,enabled,on=>heat.change({enabled:on}),
+      text('只汇总开启后收到的用量数字，不读取历史对话，也不上传。','Count only new usage reports locally. No chat history or uploads.'))),
+    note(text('从开启时起，仅在本机保留近 365 天的每日 Token 总量和会话次数。关闭后停止统计，保留已有记录。',
+      'Keep up to 365 days of daily token and session counts on this device, starting now. Turning off pauses tracking and keeps history.')),
+    enabled && line(display,toggle(display,show,on=>heat.change({show:on}),
+      text('隐藏首页卡片时仍会统计。要暂停统计，请关闭上方的记录开关。','Hiding the card keeps tracking active. Turn off tracking above to pause.'))),
+    button('chip',clear,()=>ui.ask(text('清空本机所有热力图记录？此操作无法撤销。','Clear all local heatmap data? This cannot be undone.'),
+      text('确认清空','Clear data'),()=>heat.change({},true))));
+}
 function appearanceView(ui) {
   const usageToggle=(key,label,help)=>line(label,toggle(label,config[key],on=>patchConfig({[key]:on}),help));
   const themes = el('div','theme-grid');
@@ -207,6 +222,7 @@ function appearanceView(ui) {
       usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS'),text('显示两次用量更新之间平均每秒输出的 token 数，包含等待时间。','Show average output tokens per second between reports, including waits.')),
       config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。样本不足时显示 —。',
         'TPS counts output tokens per second between usage reports, including waits. A dash means there is not enough data.'))),
+    calendarSettings(ui),
     card(line(el('span','tint-label',autoLabel,tintStrip),
           toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}),
             text('从壁纸提取强调色。手动选择强调色会关闭自动取色。','Pick an accent from the wallpaper. Choosing an accent manually overrides it.'))),

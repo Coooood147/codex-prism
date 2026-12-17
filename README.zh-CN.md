@@ -19,6 +19,12 @@
 
 ---
 
+## v0.3.6 本地体验版
+
+**跨盘安装**　商店版 Codex 放在其他盘，Prism 一直等待连接时，可以完整升级，或双击独立的 `Repair-Prism-Drive.cmd`。工具会通过 Prism 启动器定位安装目录。未找到时，可放到原 Prism 的 `package.json` 旁运行。支持 v0.2.0 至 v0.3.5 原版，离线核对文件后仅更新 `src/platform/win-codex-native.cs`，原件保留在同目录的 `.cs.prism-backup` 文件中。不会覆盖自定义代码、修改 Codex 或关闭正在运行的会话。使用 Git 升级前留意该文件的本地改动。
+
+**热更新范围**　平滑光标和首页热力图随签名界面包提供。跨盘识别属于 Windows 后台，需要独立修复工具或完整升级。以下下载链接仍指向已发布的正式版。
+
 ## v0.3.5 下载与升级
 
 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Codex-Prism-v0.3.5-Windows.zip) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.5/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5)
@@ -95,6 +101,14 @@
 - **输出速度 · TPS** 是同一轮中相邻两次用量回报的累计输出 token 增量除以间隔秒数。包含工具调用及等待时间，随回报更新。首个样本、回报过密或缺少数据时显示「—」。
 
 仅使用本窗口已收到的数值和界面标识匹配当前对话。用量样本只在内存中保留，不读取聊天正文或会话文件，不额外请求接口。切换对话或从休眠中恢复后需等待新数据。
+
+### 首页 Token 用量热力图
+
+按 **Alt + Shift + P → 外观 → 用量热力图**，打开「记录每日 Token 用量」。默认关闭。可单独隐藏首页卡片、暂停统计或确认清空记录。悬停日期格或用方向键查看当日数值，支持近 7 天、近 30 天和全部已保留日期。
+
+- 按本地日期汇总输入与输出。缓存输入只算一次。首次收到累计值时只计最近一次请求，缺少本次数据就先记基线。后续按会话累计值的增量统计。离线或未收到回报时可能漏计，用于观察趋势。
+- 同一会话同日只计一次活跃，重启后可能重新计次。主窗口和独立窗口用临时指纹与数值在本机去重。
+- 仅在当前 Codex 本机配置下保存近 365 天的日期、每日 Token 总数和会话次数。不扫描历史、保存对话标识或上传。关闭记录会暂停统计并保留已有数据。卸载前可在面板点「清空记录」。
 
 ### 任务反馈与渲染性能
 

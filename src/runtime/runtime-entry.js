@@ -1,6 +1,6 @@
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 */
 let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, styleEl;
-let thumbs = Object.create(null);
+let thumbs = Object.create(null), heat;
 const lifetime = new AbortController();
 const reducedQuery = win.matchMedia('(prefers-reduced-motion: reduce)');
 const listen = (target, event, fn, options = {}) =>
@@ -93,7 +93,10 @@ function viewPreferences() {
     try { win.localStorage.removeItem(key); } catch {}
   }
   function reset() {
-    if(sendHost({type:'resetConfig'})){clear();clearSwitches();}
+    if(sendHost({type:'resetConfig'})){
+      clear();clearSwitches();
+      if(heat.prefs.enabled)heat.change({enabled:false,show:true,range:'all'});
+    }
     else dock.offline();
   }
   function save(patch) {
@@ -195,7 +198,7 @@ function dispose() {
   if (disposed) return;
   disposed = true;
   lifetime.abort();
-  for (const object of [dock, effects, mascot, caret, colors, paper]) {
+  for (const object of [dock, effects, heat, mascot, caret, colors, paper]) {
     try { object?.destroy(); } catch (error) { console.warn('Prism cleanup', error.name); }
   }
   styleEl?.remove();
@@ -222,6 +225,7 @@ function boot() {
     colors = mountWallpaperColors();
     caret = mountSmoothCaret();
     mascot = mountMascotCompanion();
+    heat = mountTokenCalendar();
     effects = mountConversation();
     dock = mountPrismDock();
     const hostChanges = new MutationObserver(() => excluded() ? dispose() : applyAll());

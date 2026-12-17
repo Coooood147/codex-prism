@@ -1,5 +1,12 @@
 # 更新日志 · Changelog
 
+## v0.3.6 · 本地体验版 / Unreleased
+
+- #1　跨盘安装的 WindowsApps 联接按实际文件路径校验，另提供离线工具 `Repair-Prism-Drive.cmd`。
+- #5　空输入框的平滑光标跟随文字行字号，兼容单行和浮层输入。
+- #3　新增可选的首页 Token 热力图，按天汇总、多窗口去重，支持隐藏、暂停和清空。
+- The live UI package includes the caret fix and opt-in home heatmap. A full upgrade or the offline repair tool adds cross-drive support.
+
 ## [v0.3.5](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.5) · 2026-12-18
 
 同时运行多个会话时，任务进度、计时和用量会跟随当前对话。切换窗口后，等待确认的任务也能恢复提示。

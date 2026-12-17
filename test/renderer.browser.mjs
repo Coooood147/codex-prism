@@ -1654,12 +1654,12 @@ test('task clock survives switching between running sessions and replacing the e
   assert.ok(await secondsInChip(page)<elapsed,'new turn inherited the old clock');
 });
 
-async function taskWindows(t){
+async function taskWindows(t,markup=html,compile=compileRuntimeBundle){
   const ctx=await browser.newContext();
   t.after(()=>ctx.close());
-  await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
-  const cfg={...workSettings,outputTps:false,cacheHitRate:false,contextCapsule:false};
-  const {script}=compileRuntimeBundle(cfg);
+  await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:markup}));
+  const cfg={...workSettings,language:'zh-CN',outputTps:false,cacheHitRate:false,contextCapsule:false};
+  const {script}=compile(cfg);
   const open=async name=>{
     const p=await ctx.newPage();
     await p.goto('https://prism.invalid/'+name+'.html');
@@ -3286,5 +3286,200 @@ test('Full install drops pending preferences on reset in either storage and host
       return [first,last];
     },{script,cfg,hostFirst});
     assert.deepEqual(result,['mist','veil']);
+  }
+});
+
+test('Smooth caret follows the empty single-line placeholder, not the wrapper or toolbar height',async t=>{
+  const markup=html.replace('data-rich-text-layout class','data-rich-text-layout="single-line" class')
+    .replace('data-composer-surface-variant="default"','data-composer-surface-variant="default" data-composer-layout="single-line"')
+    .replace('<p><br></p>','<p class="placeholder" data-placeholder="询问 ChatGPT"><br class="ProseMirror-trailingBreak"></p>')
+    .replace('</style>',`
+      [data-composer-surface-variant]{min-height:0;height:44px;padding:0 14px;display:flex;align-items:center}
+      [data-rich-text-layout]{--composer-editor-min-height:20px;width:100%}
+      .ProseMirror{min-height:20px;font:26px/32px system-ui}
+      .ProseMirror p{position:relative;white-space:pre;overflow:hidden;font:14px/20px system-ui}
+      .placeholder::before{content:attr(data-placeholder);position:absolute;inset:0 0 auto}
+    </style>`);
+  const page=await fixture(t,{motionLevel:'smooth',smoothCaret:true},markup);
+  const editor=page.locator('.ProseMirror');
+  const read=async()=>{
+    await page.waitForSelector('[data-codex-prism-caret-visible]',{timeout:2400});
+    await caret(page);
+    return editor.evaluate(e=>{
+      const box=e.closest('[data-composer-surface-variant]').getBoundingClientRect();
+      const r=e.parentElement.querySelector('.cp-smooth-caret').getBoundingClientRect();
+      return [r.height,r.top-box.top,box.bottom-r.bottom];
+    });
+  };
+  await editor.click();
+  assert.deepEqual(await read(),[14,15,15]);
+  await page.keyboard.insertText('字');
+  await page.keyboard.press('Backspace');
+  assert.deepEqual(await read(),[14,15,15]);
+  await editor.evaluate(e=>{
+    e.blur();
+    e.style.font='14px/20px system-ui';
+    e.parentElement.style.setProperty('--composer-editor-min-height','26px');
+    const box=e.closest('[data-composer-surface-variant]');
+    document.body.append(box);
+    e.focus();
+  });
+  assert.deepEqual(await read(),[14,15,15]);
+  assert.equal((await caret(page)).native,transparent);
+});
+
+const heatHome=rippleHome.replace('class="host-footer"','style="margin:100px auto 0;max-width:768px"')
+  .replace('</main>','<div data-home-below-composer></div></main>');
+async function enableHeat(page){
+  page.setDefaultTimeout(8000);
+  await page.keyboard.press('Alt+Shift+p');
+  const tab=page.locator('[data-tab=appearance]');
+  if(await tab.getAttribute('aria-current')!=='page')await tab.click();
+  await page.getByRole('switch',{name:'记录每日 Token 用量'}).click();
+  await page.keyboard.press('Alt+Shift+p');
+}
+const heatReport=(page,id,total,last,extra={})=>page.evaluate(({id,total,last,extra})=>{
+  const usage=n=>({inputTokens:n-5,outputTokens:5,cachedInputTokens:3,reasoningOutputTokens:2});
+  window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,
+    data:{type:'mcp-notification',method:'thread/tokenUsage/updated',hostId:'local',params:{threadId:id,turnId:'private-turn',
+      tokenUsage:{total:usage(total),last:last==null?null:usage(last)},...extra}}}));
+},{id,total,last,extra});
+const heatPanel='#codex-prism-heatmap';
+const heatWait=(page,n)=>page.waitForFunction(n=>document.querySelector('#codex-prism-heatmap [data-total]')?.dataset.total===String(n),n,{timeout:4000});
+test('heatmap requires opt-in, counts only new tokens and never copies IDs or text to storage',async t=>{
+  const open=await taskWindows(t,heatHome);
+  const p=await open('index');
+  await heatReport(p,'not-tracked',1000,60);
+  assert.equal(await p.locator(heatPanel).count(),0);
+  assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(k=>k.includes('heat'))),false);
+  await enableHeat(p);
+  await heatWait(p,0);
+  await heatReport(p,'private-id',9000,35,{text:'never-store-this'});
+  await heatReport(p,'private-id',9000,35);
+  await heatReport(p,'private-id',9040,40);
+  await heatReport(p,'private-id',9010,10);
+  await heatReport(p,'other-private',700,null);
+  await heatReport(p,'other-private',740,40);
+  await heatWait(p,115);
+  const panel=p.locator(heatPanel);
+  assert.equal(await panel.locator('[data-active]').textContent(),'1');
+  assert.equal(await panel.locator('[data-sessions]').textContent(),'2');
+  await p.waitForFunction(()=>!!localStorage.getItem('codex-prism:heat-days-v1'));
+  assert.doesNotMatch(await p.evaluate(()=>JSON.stringify([localStorage,sent])),/private|never-store|not-tracked/);
+  const daily=await p.evaluate(()=>JSON.parse(localStorage.getItem('codex-prism:heat-days-v1')));
+  assert.deepEqual(Object.values(daily),[[115,2]]);
+  assert.match(Object.keys(daily)[0],/^\d{4}-\d\d-\d\d$/);
+  await p.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='thread');
+  await panel.waitFor({state:'detached'});
+  await p.evaluate(()=>document.querySelector('[data-composer-placement]').dataset.composerPlacement='home');
+  await heatWait(p,115);
+});
+
+test('heatmap merges overlapping and detached-only reports exactly once and clears every window',async t=>{
+  const open=await taskWindows(t,heatHome);
+  const a=await open('index'),b=await open('detached-window');
+  await enableHeat(a);
+  await heatWait(b,0);
+  await Promise.all([a,b].map(p=>heatReport(p,'private-thread',1200,120)));
+  await heatReport(b,'private-thread',1260,60);
+  await heatReport(a,'private-a',700,25);
+  await heatReport(b,'private-b',200,30);
+  await Promise.all([a,b].map(p=>heatWait(p,235)));
+  await b.waitForTimeout(400);
+  for(const p of [a,b]){
+    assert.equal(await p.locator(heatPanel+' [data-total]').getAttribute('data-total'),'235');
+    assert.equal(await p.locator(heatPanel+' [data-sessions]').textContent(),'3');
+    assert.doesNotMatch(await p.evaluate(()=>JSON.stringify([localStorage,sent])),/private-thread|private-a|private-b|private-turn/);
+  }
+  await a.close();
+  await heatReport(b,'private-thread',1300,40);
+  await heatWait(b,275);
+  await b.keyboard.press('Alt+Shift+p');
+  const tab=b.locator('[data-tab=appearance]');
+  if(await tab.getAttribute('aria-current')!=='page')await tab.click();
+  await b.getByRole('button',{name:'清空记录'}).click();
+  await b.getByRole('button',{name:'确认清空'}).click();
+  await heatWait(b,0);
+  await b.waitForTimeout(400);
+  assert.equal(await b.evaluate(()=>localStorage.getItem('codex-prism:heat-days-v1')),null);
+  await b.getByRole('switch',{name:'记录每日 Token 用量'}).click();
+  await b.locator(heatPanel).waitFor({state:'detached'});
+  await heatReport(b,'private-b',700,500);
+  await b.waitForTimeout(350);
+  assert.equal(await b.evaluate(()=>localStorage.getItem('codex-prism:heat-days-v1')),null);
+});
+
+test('home heatmap filters by local calendar days and shows exact accessible tooltips at narrow widths',async t=>{
+  const open=await taskWindows(t,heatHome),p=await open('index');
+  const setDate=(month,day)=>p.clock.setFixedTime(new Date(2026,month-1,day,12));
+  await setDate(10,2);await enableHeat(p);
+  await heatReport(p,'A',50,50);await heatWait(p,50);
+  await setDate(11,30);await heatReport(p,'A',200,150);await heatWait(p,200);
+  await setDate(12,18);await heatReport(p,'B',9000,1000);await heatWait(p,1200);
+  const panel=p.locator(heatPanel);
+  assert.equal(await panel.locator('[data-active]').textContent(),'3');
+  await panel.getByRole('button',{name:'近 7 天'}).click();
+  await heatWait(p,1000);
+  await panel.getByRole('button',{name:'近 30 天'}).click();
+  await heatWait(p,1150);
+  assert.equal(await panel.locator('[data-active]').textContent(),'2');
+  await panel.getByRole('button',{name:'全部'}).click();
+  await heatWait(p,1200);
+  const today=panel.locator('[data-day="2026-12-18"]');
+  await today.hover();
+  assert.match(await panel.locator('output').innerText(),/12.*18.*1,000/);
+  await today.focus();await p.keyboard.press('ArrowUp');
+  assert.match(await panel.locator('output').innerText(),/12.*17.*0/);
+  await p.setViewportSize({width:660,height:700});
+  assert.ok(await panel.evaluate(n=>n.scrollWidth<=n.clientWidth+1 && n.getBoundingClientRect().right<=innerWidth));
+  await p.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await panel.count(),0);
+});
+
+test('heatmap drops expired days, survives hidden cards and excludes paused usage after restart',async t=>{
+  const open=await taskWindows(t,heatHome);
+  const p=await open('index');
+  await p.clock.setFixedTime(new Date(2025,0,4,12));
+  await enableHeat(p);
+  await heatReport(p,'old',55,55);await heatWait(p,55);
+  await p.keyboard.press('Alt+Shift+p');
+  await p.getByRole('switch',{name:'首页显示热力图'}).click();
+  await p.locator(heatPanel).waitFor({state:'detached'});
+  await p.clock.setFixedTime(new Date(2026,2,4,12));
+  await heatReport(p,'new',120,120);
+  await p.waitForFunction(()=>localStorage.getItem('codex-prism:heat-days-v1')?.includes('2026-03-04'));
+  const data=await p.evaluate(()=>JSON.parse(localStorage.getItem('codex-prism:heat-days-v1')));
+  assert.deepEqual(data,{'2026-03-04':[120,1]});
+  await p.getByRole('switch',{name:'首页显示热力图'}).click();
+  await heatWait(p,120);
+  await p.getByRole('switch',{name:'记录每日 Token 用量'}).click();
+  await heatReport(p,'new',5100,50);
+  await p.close();
+  const again=await open('index');
+  await again.clock.setFixedTime(new Date(2026,2,4,13));
+  assert.equal(await again.locator(heatPanel).count(),0);
+  await enableHeat(again);await heatWait(again,120);
+  await heatReport(again,'new',5140,40);
+  await heatWait(again,160);
+});
+
+test('home heatmap sits above the project rail with clearance for pets and never covers the input',async t=>{
+  const markup=heatHome.replace('<div data-home-footer><div data-thread-composer-backdrop>',
+    '<div data-home-footer style="display:flex;flex-direction:column;gap:8px"><div data-home-feed-composer style="display:contents">')
+    .replace('<div data-composer-placement="home">','<div data-composer-placement="home"><div data-composer-utility-rail style="height:40px">Projects</div>')
+    .replace('<div data-home-below-composer></div>','<div data-home-below-composer><div data-placement="below-composer"></div></div>');
+  const open=await taskWindows(t,markup);
+  const page=await open('index');
+  await enableHeat(page);await heatWait(page,0);
+  for(const width of [1082,740,1380]){
+    await page.setViewportSize({width,height:747});
+    const result=await page.evaluate(()=>{
+      const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+      const map=rect('#codex-prism-heatmap'),rail=rect('[data-composer-utility-rail]'),editor=rect('[data-composer-surface-variant]');
+      return {gap:rail.top-map.bottom,left:map.left-editor.left,right:map.right-editor.right,top:map.top,
+        visible:editor.bottom<=innerHeight,duplicates:document.querySelectorAll('#codex-prism-heatmap').length};
+    });
+    assert.ok(result.gap>=36 && result.gap<64 && result.top>=0 && result.visible,JSON.stringify(result));
+    assert.ok(Math.abs(result.left)<1 && Math.abs(result.right)<1 && result.duplicates===1,JSON.stringify(result));
   }
 });

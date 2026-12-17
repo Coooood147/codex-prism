@@ -342,6 +342,7 @@ function mountConversation() {
     for (const el of observed) if (!targets.has(el)) { resize.unobserve(el); observed.delete(el); }
     for (const el of targets) if (!observed.has(el)) { observed.add(el); resize.observe(el); }
     home = !!composer && !composer.closest('[data-composer-placement="thread"],[data-thread-find-composer],[data-thread-scroll-footer]');
+    heat.place(home ? composer : null,pane);
     if(historyWindow.sync(pane)) rimDirty=true;
     const task=tasks.read(composer,pane,historyWindow.last());
     const running=task.busy;
@@ -496,6 +497,7 @@ function mountConversation() {
     if(sleeping && !disposed)feedback.suspend();else feedback.clear();
     controls.destroy();tasks.destroy();glass.destroy();
     historyWindow.clear();releaseRim();releaseSky();
+    heat.place(null,null);
     composer=pane=null;streaming=pickerOpen=pendingScan=false;finishAt=0;
   }
   function refresh() {
