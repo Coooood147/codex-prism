@@ -1,5 +1,54 @@
 # 更新日志 · Changelog
 
+## [v0.3.4](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.4) · 2026-12-18
+
+切换会话后，顶部任务胶囊会接着计时。即使滚动对话或切到其他窗口，也能及时看到任务是否需要确认、已完成、已停止或出错。
+
+### 本次修复
+
+- **顶部任务胶囊**　持续滚动或窗口失去焦点时，任务状态仍会更新。任务结束后停表并自动收起。窗口可见时，进度动画继续运行，视频和光效仍按节能设置暂停。最小化休眠和减少动效设置继续生效。
+- **多会话计时**　每个会话的每轮任务独立计时。切换对话、重建输入框、唤醒窗口或在独立窗口打开同一任务时，计时会包含离开期间的用时。新一轮任务重新起表。
+- **本机同步**　优先使用 Codex 提供的开始时间，否则从 Prism 首次看到该任务运行时算起。同一台电脑上的窗口只交换经哈希处理的标识和时间，计时记录仅保存在内存里。关闭全部窗口后记录清除。无法识别轮次时仅在当前界面计时。
+
+### 已安装 v0.2.0 至 v0.3.3
+
+按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.4** 并确认。已热更新过的用户也可直接升级，无需逐版安装或手动下载 JSON。签名界面包会更新主窗口和独立窗口，保留原后台、设置和壁纸。
+
+面板支持一次离线回退。如果面板打不开，可在原安装目录运行 `npm.cmd run update:reset` 备份更新缓存并恢复自带界面。
+
+### 首次安装或完整升级
+
+下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Codex-Prism-v0.3.4-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/SHA256SUMS.txt)）。适用于 Windows 商店版 Codex Desktop，需要 Node.js 22 或更高版本。解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　以下命令适用于原仓库的 `main` 分支，且 `git status --short` 没有输出。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.3.4
+npm.cmd run stop
+git merge --ff-only v0.3.4
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。保留新安装目录，不要从旧目录再次卸载。
+
+**开始菜单图标变成白纸**　可单独下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。无需重装或使用管理员权限。
+
+### English
+
+The task indicator now updates during scrolling and while the window is out of focus. It stops timing and dismisses after the task ends. Each turn keeps its own elapsed time across conversation switches, editor rebuilds and detached windows. Prism uses the start time from Codex when available, otherwise the first time it saw the task running. Timing records stay in memory on this device.
+
+**On v0.2.0 through v0.3.3**, open **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.4** and confirm. This works after earlier live updates, preserves your service, settings and wallpapers, and supports one offline rollback.
+
+For a new installation, download the [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Codex-Prism-v0.3.4-Windows.zip) and follow the [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.4/README.md). A [standalone icon repair tool](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.4/Repair-Prism-Icon.cmd) is also available.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.4/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.4/README.md) · [对比 v0.3.3](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.3...v0.3.4)
+
 ## [v0.3.3](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.3) · 2026-12-16
 
 **开始菜单里的 Codex (Prism) 变成了白纸图标？** 下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。无需重装 Prism，也无需管理员权限。

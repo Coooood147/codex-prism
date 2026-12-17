@@ -1,13 +1,133 @@
 /* Codex Prism · GPL-3.0-only
  * One passive view of the current turn. No click handlers on the app's
  * controls, no reading messages, no simulated sends or approvals. */
+// A monotonic clock with a common epoch for the main and detached windows.
+const taskNow=()=>performance.timeOrigin+performance.now();
+function mountTaskClocks(onEarlier){
+  const records=new Map();
+  let nodes=new WeakMap(),channel;
+  const valid=id=>typeof id==='string' && /^[\w-]{1,100}$/.test(id);
+  const uuid=id=>/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id);
+  const enabled=()=>config.enabled && config.taskIsland && !disposed;
+  const plausible=at=>Number.isFinite(at) && at<=taskNow() && taskNow()-at<7*86400000;
+  // Same-origin windows from this daemon only. Send salted fingerprints and
+  // a start time once on discovery, never a stream of ticks or raw IDs.
+  async function token(id){
+    const bytes=new TextEncoder().encode(instance+'\n'+id);
+    const hash=await win.crypto.subtle.digest('SHA-256',bytes);
+    return Array.from(new Uint8Array(hash,0,16),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function send(record,ask){
+    if(channel && record.token)channel.postMessage({turn:record.token,group:record.group,at:record.at,ask});
+  }
+  function earlier(record,at){
+    if(at>=record.at)return;
+    record.at=at;
+    onEarlier(record);
+  }
+  function receive({data}){
+    if(!enabled() || !data?.turn || !plausible(data.at) || typeof data.ask!=='boolean' ||
+        typeof data.group!=='string' || (data.group && !/^[a-f0-9]{32}$/.test(data.group)))return;
+    let match;
+    for(const item of records.values()){
+      if(item.token!==data.turn)continue;
+      // A detached conversation can lack a sidebar. Only a unique UUID
+      // can bridge that gap. Never merge two known, different threads.
+      if(item.group!==data.group && ((item.group && data.group) || !uuid(item.id)))continue;
+      if(match)return;
+      match=item;
+    }
+    if(!match)return;
+    // A sidebar-free window must retain the owner of an inherited start
+    // before it can answer a third window.
+    if(!match.group && data.group)match.group=data.group;
+    if(data.ask && match.at<data.at)send(match,false);
+    else earlier(match,data.at);
+  }
+  async function connect(record){
+    if(!win.BroadcastChannel || !win.crypto?.subtle)return;
+    try{
+      if(!channel){
+        channel=new win.BroadcastChannel('codex-prism:task-clock-v1:'+instance);
+        channel.onmessage=receive;
+      }
+      const [turn,group]=await Promise.all([token(record.id),record.scope?token(record.scope):'']);
+      if(!enabled() || records.get(record.key)!==record)return;
+      record.token=turn;record.group=group;
+      send(record,true);
+    }catch{ /* Local clocks still work when window messaging is unavailable. */ }
+  }
+  function remember(scope,id,at){
+    const key=scope+'/'+id;
+    let record=records.get(key);
+    if(!record){
+      record={key,scope,id,at};
+      // Finished background pages may disappear without a completion event.
+      if(records.size>=64)records.delete(records.keys().next().value);
+      records.set(key,record);
+      connect(record);
+    }else if(at<record.at){
+      earlier(record,at);
+      send(record,false);
+    }
+    return record;
+  }
+  listen(win,'message',event=>{
+    const msg=event.data;
+    if(msg?.type!=='mcp-notification' || msg.method!=='turn/started' || !enabled() ||
+       event.source!==win || event.origin!==win.location.origin)return;
+    const {threadId,turnId,turn}=msg.params||{};
+    const id=turnId || turn?.id;
+    if(!valid(id) || !valid(threadId))return;
+    const raw=turn?.startedAtMs ?? turn?.startedAt;
+    const at=Number.isFinite(raw) && raw<1e11?raw*1000:raw;
+    remember((msg.hostId||'local')+':'+threadId,id,plausible(at)?at:taskNow());
+  });
+  function resolve(box,turn,previous){
+    if(!enabled())return previous || {at:taskNow()};
+    const id=turn?.closest('[data-content-search-turn-key]')?.dataset.contentSearchTurnKey || turn?.dataset.turnId;
+    const saved=nodes.get(turn);
+    if(saved && saved.id===id && (!saved.key || records.get(saved.key)===saved))return saved;
+    // The Stop button can appear before its transcript. Carry that provisional
+    // start into the first identifiable turn, never into a different one.
+    const at=previous && !previous.key?previous.at:taskNow();
+    if(!valid(id)){
+      const fallback=previous || {at};
+      if(turn)nodes.set(turn,fallback);
+      return fallback;
+    }
+    const row=(box.closest('[data-app-shell-frame]')||doc).querySelector(
+      '[data-app-action-sidebar-thread-selected="true"][data-app-action-sidebar-thread-id]');
+    const thread=row?.dataset.appActionSidebarThreadId;
+    const host=row?.dataset.appActionSidebarThreadHostId || 'local';
+    const scope=thread ? (thread.startsWith(host+':')?thread:host+':'+thread) : '';
+    const matches=!scope && uuid(id)?[...records.values()].filter(r=>r.id===id):[];
+    const record=matches.length===1?matches[0]:remember(scope,id,at);
+    nodes.set(turn,record);
+    return record;
+  }
+  function finish(record,turn){
+    if(record?.key && records.get(record.key)===record)records.delete(record.key);
+    if(turn)nodes.delete(turn);
+  }
+  function clear(){
+    channel?.close();channel=null;
+    if(records.size){records.clear();nodes=new WeakMap();}
+  }
+  return {resolve,finish,clear};
+}
 function mountTaskFeedback() {
   let box,pane,bar,chip,label,clock,meta,glyph,beam,flowAnim,enter,expiry,clockTimer;
   let live={phase:'idle'}, demo, started=0, stamp='', lastPhase='idle', placed=false;
   const size=new ResizeObserver(position);
   // A first send can replace the home composer with a new thread composer.
   // Remember only its timing. A confirmed running state still gates the effect.
-  let intent=-Infinity, liveStarted=0, parked;
+  let intent=-Infinity, timing;
+  const clocks=mountTaskClocks(record=>{
+    if(record!==timing || demo || live.phase!=='working')return;
+    started=record.at;
+    if(clock)tick();
+  });
   listen(doc,'keydown',e=>{
     if(e.key==='Enter' && !e.shiftKey && !e.isComposing && box?.contains(e.target))intent=performance.now();
   },{capture:true});
@@ -72,15 +192,18 @@ function mountTaskFeedback() {
     setAttr(chip,'data-compact',space<288?'':null);
   }
   function dropIsland(){
-    clearInterval(clockTimer);clockTimer=0;
+    clearTimeout(clockTimer);clockTimer=0;
     clearTimeout(expiry);expiry=0;
     enter?.cancel();enter=null;size.disconnect();
     chip?.remove();chip=bar=meta=glyph=label=clock=null;
     stamp='';placed=false;
   }
-  function tick(){
-    const secs=Math.max(0,Math.floor((performance.now()-started)/1000));
-    if(clock)clock.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
+  function tick(running=true){
+    clearTimeout(clockTimer);clockTimer=0;
+    if(!clock)return;
+    const elapsed=Math.max(0,taskNow()-started),secs=Math.floor(elapsed/1000);
+    clock.textContent=Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0');
+    if(running && !doc.hidden)clockTimer=setTimeout(tick,Math.ceil(1000-elapsed%1000));
   }
   function updateIsland(state) {
     if(!config.taskIsland || !pane || doc.hidden || state.phase==='idle'){
@@ -109,8 +232,7 @@ function mountTaskFeedback() {
       size.observe(pane);if(bar)size.observe(bar);
       position();
     }
-    if(!running||doc.hidden){clearInterval(clockTimer);clockTimer=0;}
-    else if(!clockTimer){tick();clockTimer=setInterval(tick,1000);}
+    if(running && !clockTimer)tick();
     const key=[kind,files,test,!!demo,config.language,de.lang,moving()].join(':');
     if(key===stamp)return;
     const prior=chip.dataset.phase;
@@ -127,7 +249,7 @@ function mountTaskFeedback() {
       const ok=test==='passed';
       meta.append(el('span',ok?'cp-pass':'cp-fail',ok?text('测试通过','Tests passed'):text('测试失败','Tests failed')));
     }
-    if(!running) tick();
+    if(!running)tick(false);
     if(moving() && prior!==kind) {
       enter?.cancel();
       enter=chip.animate(placed?[{transform:'scale(.975)'},{transform:'scale(1)'}]:
@@ -145,7 +267,7 @@ function mountTaskFeedback() {
     const phase=state.phase;
     if(phase!==lastPhase || trigger){
       if(phase==='working'){
-        started=demo?performance.now():liveStarted;
+        started=demo?taskNow():timing.at;
         if(clock)tick();
         if(trigger)sweep();
       } else if(phase==='done' && lastPhase==='working')sweep(true);
@@ -158,25 +280,33 @@ function mountTaskFeedback() {
   }
   let demoTimer;
   function endDemo(){
-    if(demo){lastPhase=live.phase;started=liveStarted;dropIsland();stopFlow();}
+    if(demo){lastPhase=live.phase;started=timing?.at||0;dropIsland();stopFlow();}
     clearTimeout(demoTimer);demo=null;
   }
   function clear(){
     endDemo();dropIsland();stopFlow();
-    live={phase:'idle'};lastPhase='idle';pane=box=null;started=0;
+    live={phase:'idle'};lastPhase='idle';pane=box=null;started=0;timing=null;
+    if(disposed || !config.enabled)clocks.clear();
   }
   function apply(target,main,state) {
+    if(!config.enabled || !config.taskIsland)clocks.clear();
     const same=box===target && pane===main;
     if(!same){clear();box=target;pane=main;}
     if(!box||!main){mascot.apply(null,'idle');return;}
     if(state.phase!==live.phase || !config.enabled)endDemo();
     const began=live.phase!=='working' && state.phase==='working';
     const start=began && (same || performance.now()-intent<2800);
-    if(began){
-      intent=-Infinity;
-      liveStarted=parked?.owner.deref()===target && parked.turn?.deref()===state.turn ? parked.time : performance.now();
+    if(began)intent=-Infinity;
+    if(state.phase==='working'){
+      const next=clocks.resolve(box,state.turn,began?null:timing);
+      if(!demo && next!==timing){
+        started=next.at;
+        if(clock)tick();
+      }
+      timing=next;
+    }else if(live.phase==='working' && state.phase!=='idle'){
+      clocks.finish(timing,live.turn);
     }
-    parked=null;
     live=state;
     paint(demo||live,start);
   }
@@ -194,12 +324,6 @@ function mountTaskFeedback() {
     },2900);
     return true;
   }
-  function suspend(){
-    if(box && live.phase==='working' && live.turn) {
-      parked={owner:new WeakRef(box),turn:new WeakRef(live.turn),time:liveStarted};
-    }
-    clear();
-  }
   listen(win,'resize',position);
-  return {apply,preview,clear,suspend};
+  return {apply,preview,clear,suspend:clear};
 }

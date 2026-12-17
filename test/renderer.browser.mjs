@@ -94,6 +94,10 @@ test('System shows local support codes only on request and leaves starring to Gi
   assert.equal(await code.getAttribute('src'),null);
   await open.press('Enter');
   assert.equal(await open.getAttribute('aria-expanded'),'true');
+  // A fractional Y translation during the tab transition rounds opposite
+  // edges differently in Chromium. Measure the final layout at rest.
+  await page.locator('.dock-main').evaluate(main=>Promise.allSettled(
+    main.getAnimations().map(animation=>animation.finished)));
   for (const [method,w,h] of [['微信赞赏',1037,1037],['支付宝',1080,1620],['微信赞赏',1037,1037]]) {
     const option=page.getByRole('button',{name:method,exact:true});
     await option.press('Space');
@@ -1414,6 +1418,206 @@ async function taskStart(page) {
     button.setAttribute('aria-label','停止');document.querySelector('[data-composer-surface-variant]').append(button);
   });
 }
+const secondsInChip=page=>page.locator('.cp-status-clock').evaluate(n=>
+  n.textContent.split(':').reduce((seconds,part)=>seconds*60+Number(part),0));
+const untilTask=(page,phase)=>page.waitForSelector('#codex-prism-task-island[data-phase="'+phase+'"]',{timeout:3500});
+async function runningTab(page,id,turn,caption,sidebar=true){
+  await page.evaluate(({id,turn,caption,sidebar})=>{
+    let main=document.querySelector('main');
+    if(main.id && main.id!==id){
+      const copy=main.cloneNode(true);
+      copy.querySelector('[data-content-search-turn-key]').remove();
+      copy.querySelector('button[aria-label="停止"]').remove();
+      main.after(copy);
+      main=copy;
+    }
+    main.id=id;
+    for(const n of document.querySelectorAll('main')){
+      n.hidden=n!==main;
+      n.dataset.appShellActivePage=String(n===main);
+    }
+    if(sidebar)document.querySelector('aside').innerHTML='<div data-app-action-sidebar-thread-id="local:'+id+
+      '" data-app-action-sidebar-thread-host-id="local" data-app-action-sidebar-thread-selected="true"></div>';
+    const item=document.createElement('div');
+    item.dataset.contentSearchTurnKey=turn;
+    item.innerHTML='<article data-turn-transcript><div data-live-response-surface><span data-activity-text-slot></span></div></article>';
+    item.querySelector('span').textContent=caption;
+    main.append(item);
+    main.querySelector('[data-composer-surface-variant]').insertAdjacentHTML('beforeend','<button aria-label="停止"></button>');
+  },{id,turn,caption,sidebar});
+}
+test('task clock survives switching between running sessions and replacing the editor, resets on the next turn',async t=>{
+  const page=await fixture(t,workSettings);
+  await runningTab(page,'first','turn-a','正在编辑');
+  await untilTask(page,'editing');
+  await page.waitForTimeout(2150);
+  const elapsed=await secondsInChip(page);
+  assert.ok(elapsed>=2);
+  await runningTab(page,'second','turn-b','正在测试');
+  await untilTask(page,'testing');
+  assert.ok(await secondsInChip(page)<elapsed);
+  await page.waitForTimeout(1050);
+  await page.evaluate(()=>{
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:first';
+    for(const n of document.querySelectorAll('main')){
+      n.hidden=n.id!=='first';n.dataset.appShellActivePage=String(!n.hidden);
+    }
+  });
+  await untilTask(page,'editing');
+  assert.ok(await secondsInChip(page)>=elapsed+1,'the first session lost its start');
+  await page.locator('#first [data-composer-surface-variant]').evaluate(n=>n.replaceWith(n.cloneNode(true)));
+  await page.waitForTimeout(260);
+  assert.ok(await secondsInChip(page)>=elapsed+1);
+  await page.locator('#first [data-content-search-turn-key]').evaluate(n=>n.dataset.contentSearchTurnKey='turn-c');
+  await page.waitForTimeout(300);
+  assert.ok(await secondsInChip(page)<elapsed,'new turn inherited the old clock');
+});
+
+test('task clocks synchronize late windows without sharing unrelated turns, persisting IDs or relying on the usage capsule',async t=>{
+  const ctx=await browser.newContext();
+  t.after(()=>ctx.close());
+  await ctx.route('**/*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+  const cfg={...workSettings,outputTps:false,cacheHitRate:false,contextCapsule:false};
+  const {script}=compileRuntimeBundle(cfg);
+  const open=async name=>{
+    const p=await ctx.newPage();
+    await p.goto('https://prism.invalid/'+name+'.html');
+    await p.evaluate(source=>{
+      window.sent=[];
+      const post=BroadcastChannel.prototype.postMessage;
+      BroadcastChannel.prototype.postMessage=function(value){sent.push([this.name,value]);return post.call(this,value);};
+      window.__codexPrismHostCall=()=>{};
+      Function('location',source)({protocol:'app:',host:'-',pathname:location.pathname,search:''});
+    },script);
+    return p;
+  };
+  const a=await open('index');
+  const id='private-thread',key='10000001-0102-4000-8000-000000000003';
+  await a.evaluate(({id,key})=>{
+    window.dispatchEvent(new MessageEvent('message',{source:window,origin:location.origin,
+      data:{type:'mcp-notification',hostId:'local',method:'turn/started',
+        params:{threadId:id,turn:{id:key,startedAt:Math.floor(Date.now()/1000)-12}}}}));
+  },{id,key});
+  await runningTab(a,id,key,'正在编辑');
+  await untilTask(a,'editing');
+  assert.ok(await secondsInChip(a)>=12);
+  const b=await open('detached-window');
+  await runningTab(b,id,key,'正在编辑',false);
+  await untilTask(b,'editing');
+  await b.waitForFunction(()=>Number(document.querySelector('.cp-status-clock')?.textContent.split(':')[1])>=12,null,{timeout:3000});
+  assert.ok(Math.abs(await secondsInChip(a)-await secondsInChip(b))<=1);
+  // Neither the source nor its sidebar-free peer may pass A's time to C.
+  const c=await open('index');
+  await runningTab(c,'another-thread',key,'正在测试');
+  await untilTask(c,'testing');
+  await c.waitForTimeout(320);
+  assert.ok(await secondsInChip(c)<5);
+  for(const p of [a,b,c]){
+    const sample=await p.evaluate(()=>({messages:sent,stored:[{...localStorage},{...sessionStorage}]}));
+    assert.ok(sample.messages.length>0 && sample.messages.length<10);
+    assert.doesNotMatch(JSON.stringify(sample),/private-thread|another-thread|10000001-0102/);
+    await p.evaluate(()=>window.__codexPrismDispose());
+  }
+});
+
+test('task clock ignores foreign starts and restores after sleep without a window channel',async t=>{
+  const page=await fixture(t,{...workSettings,deepSleep:true});
+  await page.evaluate(()=>{
+    Object.defineProperty(window,'BroadcastChannel',{value:undefined});
+    const notify=(origin,id,age)=>window.dispatchEvent(new MessageEvent('message',{source:window,origin,
+      data:{type:'mcp-notification',method:'turn/started',params:{threadId:'sleep',
+        turn:{id,startedAtMs:Date.now()-age}}}}));
+    notify('https://wrong.invalid','turn-1',60000);
+    notify(location.origin,'turn-1',8000);
+  });
+  await runningTab(page,'sleep','turn-1','正在编辑');
+  await untilTask(page,'editing');
+  const before=await secondsInChip(page);
+  assert.ok(before>=8 && before<60);
+  const hide=value=>page.evaluate(hidden=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+    document.dispatchEvent(new Event('visibilitychange'));
+  },value);
+  await hide(true);
+  assert.equal(await page.locator('.cp-status-clock').count(),0);
+  await page.locator('#sleep').evaluate(n=>n.replaceWith(n.cloneNode(true)));
+  await page.waitForTimeout(1100);
+  await hide(false);
+  await untilTask(page,'editing');
+  assert.ok(await secondsInChip(page)>=before+1);
+});
+
+test('task status responds to approval and failure while scrolling continuously',async t=>{
+  const page=await fixture(t,workSettings);
+  await taskStart(page);
+  await untilTask(page,'editing');
+  await page.evaluate(()=>{
+    const scroll=()=>document.querySelector('[data-app-action-timeline-scroll]').dispatchEvent(new Event('scroll'));
+    window.rolling=setInterval(scroll,40);
+    scroll();
+    document.querySelector('article').dataset.approvalPending='true';
+  });
+  const duringScroll=phase=>page.waitForFunction(p=>!!document.querySelector('[data-cp-scrolling]') &&
+    document.querySelector('#codex-prism-task-island')?.dataset.phase===p,phase,{timeout:1500});
+  await duringScroll('approval');
+  await page.evaluate(()=>{
+    const turn=document.querySelector('article');
+    turn.dataset.approvalPending='false';turn.dataset.turnStatus='failed';
+    document.querySelector('button[aria-label="停止"]').remove();
+  });
+  await duringScroll('error');
+  await page.evaluate(()=>clearInterval(window.rolling));
+  await page.waitForSelector('[data-cp-scrolling]',{state:'detached'});
+  assert.equal(await page.locator('#codex-prism-task-island').getAttribute('data-phase'),'error');
+});
+
+test('a visible task stays animated on blur while reduced motion and hidden windows stay quiet',async t=>{
+  const page=await fixture(t,{...workSettings,blurSaver:true});
+  await taskStart(page);
+  await untilTask(page,'editing');
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false});
+    window.dispatchEvent(new Event('blur'));
+  });
+  assert.equal(await page.locator('html').getAttribute('data-codex-prism-win-blur'),'1');
+  const bar=page.locator('.cp-status-glyph i').first();
+  assert.equal(await bar.evaluate(n=>getComputedStyle(n).animationPlayState),'running');
+  const time=()=>bar.evaluate(n=>n.getAnimations()[0]?.currentTime);
+  const first=await time();
+  await page.waitForTimeout(260);
+  assert.ok(await time()>first);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.waitForSelector('#codex-prism-task-island[data-still]');
+  assert.equal(await bar.evaluate(n=>n.getAnimations().length),0);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.locator('#codex-prism-task-island').count(),0);
+});
+
+test('task status settles after a scroll even when the window loses focus before the last frame',async t=>{
+  const page=await fixture(t,{...workSettings,blurSaver:true,freezeOnScroll:false});
+  const chip=page.locator('#codex-prism-task-island');
+  await taskStart(page);
+  await page.waitForSelector('#codex-prism-task-island[data-phase=editing]');
+  await page.evaluate(()=>{
+    document.querySelector('[data-app-action-timeline-scroll]').dispatchEvent(new Event('scroll'));
+    Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>false});
+    window.dispatchEvent(new Event('blur'));
+    document.querySelector('article').dataset.turnStatus='completed';
+    document.querySelector('button[aria-label="停止"]').remove();
+  });
+  await page.waitForSelector('[data-cp-scrolling]',{state:'detached',timeout:1800});
+  await page.waitForSelector('#codex-prism-task-island[data-phase=done]',{timeout:1600});
+  assert.equal(await page.locator('html').getAttribute('data-codex-prism-win-blur'),'1');
+  const clock=chip.locator('.cp-status-clock');
+  const end=await clock.textContent();
+  await page.waitForTimeout(1050);
+  assert.equal(await clock.textContent(),end);
+  await chip.waitFor({state:'detached',timeout:2500});
+});
+
 test('the island, a single perimeter sweep and workbench use live evidence and separate switches',async t=>{
   const page=await fixture(t,workSettings);
   await taskStart(page);
