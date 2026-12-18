@@ -16,26 +16,28 @@ function mountUsageCapsule(schedule) {
     history.delete(key);history.set(key,value);
     if(history.size>256)history.delete(history.keys().next().value);
   }
+  function visibleTurnKey(){
+    if(!box)return '';
+    const page=currentPage();
+    if(!page||inactiveSurface(box))return '';
+    const nodes=page.querySelectorAll(taskKeyNode);
+    for(let i=nodes.length-1;i>=0;i--){
+      if(inactiveSurface(nodes[i]))continue;
+      const key=taskKey(nodes[i]);
+      if(key)return key;
+    }
+    return '';
+  }
   function savedUsage(){
     if(!box)return null;
     const row=selectedTaskRow(box);
     const saved=row?history.get(rowThread(row)):null;
     if(!saved)return null;
-    // The sidebar can still mark A selected while thread B is rendered. Only
-    // reuse A's retained values when a visible UUID turn confirms the history
-    // entry; without that evidence the composer cannot be tied to the thread.
-    const page=currentPage();
-    if(!page||inactiveSurface(box))return null;
-    const nodes=page.querySelectorAll(taskKeyNode);
-    for(let i=nodes.length-1;i>=0;i--){
-      if(inactiveSurface(nodes[i]))continue;
-      const key=taskKey(nodes[i]);
-      if(!key)continue;
-      // Short turn ids can repeat across chats; key equality alone is not
-      // thread identity.
-      return taskUUID(key) && saved.turn===key?saved:null;
-    }
-    return null;
+    // The sidebar can still mark A selected while thread B is rendered. Short
+    // turn ids can repeat across chats, so only a visible UUID turn can
+    // confirm that the composer belongs to the retained thread.
+    const key=visibleTurnKey();
+    return taskUUID(key)&&saved.turn===key?saved:null;
   }
   const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
@@ -348,7 +350,8 @@ function mountUsageCapsule(schedule) {
     updateDetails();
   }
   return {apply,render,release,context:()=>{
-    if(Number.isFinite(sample?.context))return sample.context;
+    const key=visibleTurnKey();
+    if(Number.isFinite(sample?.context)&&taskUUID(key)&&sample.turn===key)return sample.context;
     const saved=savedUsage();
     return Number.isFinite(saved?.context)?saved.context:null;
   }};

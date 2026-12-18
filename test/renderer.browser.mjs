@@ -955,10 +955,38 @@ test('Usage capsule still consumes usage reports when only the context chip is e
   assert.equal(await page.locator('.cp-usage-speed').count(),0);
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='0');
   assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
-  await page.evaluate(()=>report({total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400}));
+  await page.evaluate(()=>{
+    const turn='33333333-3333-3333-3333-333333333333';
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+    report({key:turn,total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
+  });
   await page.evaluate(()=>document.querySelector('#ring').remove());
   await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='40%');
   assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['40%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
+test('Usage capsule validates report-derived context against the visible turn',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>document.querySelector('#ring').removeAttribute('aria-label'));
+  // A row-validated short-key sample is not shown while no UUID turn confirms the composer.
+  await page.evaluate(()=>report({contextWindow:1000,lastTotal:400}));
+  await page.waitForTimeout(75);
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'—');
+  // Rendering a different UUID turn must not expose the row-validated sample's context.
+  const turn='44444444-4444-4444-4444-444444444444';
+  await page.evaluate(turn=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+  },turn);
+  await page.waitForTimeout(75);
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'—');
+  // A report resolved against that visible UUID turn shows its own context.
+  await page.evaluate(turn=>report({key:turn,contextWindow:1000,lastTotal:450}),turn);
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b').textContent==='45%');
   await page.evaluate(()=>window.__codexPrismDispose());
 });
 test('Usage capsule suppresses retained values while the visible UUID turn disagrees with the selected sidebar row',async t=>{
