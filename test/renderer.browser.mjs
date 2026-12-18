@@ -711,10 +711,11 @@ async function usageFixture(t) {
        <button data-selected-reasoning-effort style="width:110px">Model</button><button id="send">Send</button>
        </div></div>`);
     window.report=({id='one',key='a',total=100,input=1000,cached=760,sessionInput=input,sessionCached=cached,
+      contextWindow=0,lastTotal=0,
       origin=location.origin,hostId='local',method='thread/tokenUsage/updated',source=true}={})=>{
       const data={type:'mcp-notification',method,hostId,params:{threadId:id,turnId:key,
         tokenUsage:{total:{outputTokens:total,inputTokens:sessionInput,cachedInputTokens:sessionCached},
-          last:{inputTokens:input,cachedInputTokens:cached}}}};
+          last:{inputTokens:input,cachedInputTokens:cached,totalTokens:lastTotal},modelContextWindow:contextWindow}}};
       window.dispatchEvent(new MessageEvent('message',{source:source?window:null,origin,data}));
     };
   });
@@ -742,10 +743,10 @@ test('Usage capsule scopes metrics to the active thread, handles missing counter
   assert.deepEqual(await values(),['92%','42.0','93%']);
   await page.evaluate(()=>report({key:'b',total:220,cached:0}));
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='0%');
-  assert.deepEqual(await values(),['0%','—','93%']);
+  assert.deepEqual(await values(),['0%','42.0','93%']);
   await page.evaluate(()=>report({key:'c',input:0,cached:500,total:null}));
-  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='—');
-  assert.deepEqual(await values(),['—','—','93%']);
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>r())));
+  assert.deepEqual(await values(),['0%','42.0','93%']);
   await page.evaluate(()=>report());
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
   await page.evaluate(()=>document.querySelector('aside div').dataset.appActionSidebarThreadSelected='false');
@@ -799,11 +800,12 @@ test('Cache scope compares exact request and session inputs, refreshes on hover 
   assert.ok(rect.y+rect.height<=(await page.locator('[data-selected-reasoning-effort]').boundingBox()).y);
   assert.equal(await panel.locator('[data-current] > span:first-child').innerText(),'本次请求');
   await page.evaluate(()=>report({method:'turn/started',key:'next'}));
-  await waitRate('—');
-  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','—']);
+  await page.waitForTimeout(75);
+  assert.equal(await cache.locator('b').innerText(),'10%');
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','10%']);
   await page.evaluate(()=>report({key:'next',sessionInput:100,sessionCached:200,input:100,cached:0}));
   await waitRate('0%');
-  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['—','0%']);
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','0%']);
   await page.evaluate(()=>document.querySelector('aside div').dataset.appActionSidebarThreadSelected='false');
   await panel.waitFor({state:'detached'});
   await waitRate('—');
@@ -857,6 +859,79 @@ test('Usage capsule leaves the ring and actions interactive, wraps below narrow 
   await page.getByRole('switch',{name:'上下文胶囊',exact:true}).click();
   await page.waitForSelector('.cp-usage-context');
   assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
+});
+test('Usage capsule replaces the native ring, derives context from token reports and keeps last values across turns and deep sleep',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  const values=()=>page.locator('.cp-usage b').allTextContents();
+  const ringStyle=()=>page.evaluate(()=>{
+    const ring=document.querySelector('#ring');
+    return ring?{source:ring.getAttribute('data-cp-context-source'),opacity:getComputedStyle(ring).opacity}:null;
+  });
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='0');
+  assert.deepEqual(await ringStyle(),{source:'prism',opacity:'0'});
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'63%');
+
+  // Turning the Prism context chip off restores the native ring; turning it on hides the ring again.
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  const chip=page.getByRole('switch',{name:'上下文胶囊',exact:true});
+  await chip.click();
+  await page.locator('.cp-usage-context').waitFor({state:'detached',timeout:1500});
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='1');
+  assert.deepEqual(await ringStyle(),{source:null,opacity:'1'});
+  await chip.click();
+  await page.waitForSelector('.cp-usage-context');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='0');
+  await page.keyboard.press('Alt+Shift+p');
+
+  // The context chip is a single flat pill (no fill block cutting through its label) with breathing room from TPS.
+  const style=await page.evaluate(()=>({
+    bg:getComputedStyle(document.querySelector('.cp-usage-context')).backgroundImage,
+    gap:Math.round(document.querySelector('.cp-usage-context').getBoundingClientRect().left-
+      document.querySelector('.cp-usage-speed > span').getBoundingClientRect().right),
+  }));
+  assert.equal(style.bg,'none');
+  assert.ok(style.gap>=12,JSON.stringify(style));
+
+  // Token reports fill all three values; the context chip survives the native ring disappearing.
+  await page.evaluate(()=>{
+    window.__tick=1000;
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>window.__tick});
+    report({total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='63%');
+  await page.evaluate(()=>document.querySelector('#ring').remove());
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='40%');
+  assert.deepEqual(await values(),['76%','—','40%']);
+  await page.evaluate(()=>{
+    window.__tick=2000;
+    report({total:160,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:450});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-speed b')?.textContent==='60.0');
+  assert.deepEqual(await values(),['76%','60.0','45%']);
+
+  // A new turn keeps the last known values instead of flashing back to dashes.
+  await page.evaluate(()=>report({method:'turn/started',key:'b'}));
+  await page.waitForTimeout(75);
+  assert.deepEqual(await values(),['76%','60.0','45%']);
+
+  // Deep sleep releases the capsule; restoring the window brings the sticky values back.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage').count(),0);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.deepEqual(await values(),['76%','60.0','45%']);
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
 });

@@ -7,7 +7,21 @@ const menuTarget=menuTrigger+','+menuSurface+',[data-model-picker-view-toggle],[
 // Only consume usage counters already delivered to this window. Do not read
 // transcripts or request session history. No timer, network, or host writes.
 function mountUsageCapsule(schedule) {
-  let box, bar, fields, anchor, listener=false, flags='', sample=null, owner=null;
+  let box, bar, fields, anchor, listener=false, flags='', sample=null, owner=null, renderMeter=null;
+  // Last known values per thread survive turn starts, thread switches and
+  // deep sleep; fresh reports only ever replace them.
+  const history=new Map();
+  function remember(key,value){
+    if(!key)return;
+    history.delete(key);history.set(key,value);
+    if(history.size>256)history.delete(history.keys().next().value);
+  }
+  function savedUsage(){
+    if(!box)return null;
+    const row=selectedTaskRow(box);
+    return row?history.get(rowThread(row))||null:null;
+  }
+  const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
   const identity=new MutationObserver(()=>{
     if(owner && !owns(owner)){reset();schedule();}
@@ -143,7 +157,9 @@ function mountUsageCapsule(schedule) {
     if(![id,key].every(s=>typeof s==='string' && /^[\w-]{1,100}$/.test(s)))return;
     if(msg.method==='turn/started' && sample?.thread===id && owner?.thread===taskThread(msg.hostId,id) && owns(owner)){
       // The session survives a new turn. Its request and timing baseline do not.
-      sample={thread:id,turn:key,session:sample.session,request:null,total:null,speed:null};
+      const saved=history.get(taskThread(msg.hostId,id));
+      sample={thread:id,turn:key,session:keepCache(sample.session,saved?.session),request:keepCache(null,saved?.request),
+        total:null,speed:saved?.speed??sample.speed??null,context:sample.context??saved?.context??null};
       schedule();return;
     }
     const ref=resolve(msg.hostId,id,key);
@@ -156,6 +172,14 @@ function mountUsageCapsule(schedule) {
     const session=cacheData(tokenUsage?.total), request=cacheData(tokenUsage?.last);
     const total=tokenUsage?.total?.outputTokens;
     const count=v=>Number.isSafeInteger(v) && v>=0;
+    // The native context ring may be turned off; derive the same percentage
+    // from the latest request's token usage and the reported context window.
+    let context=null;
+    const window=tokenUsage?.modelContextWindow;
+    const last=tokenUsage?.last;
+    const used=count(last?.totalTokens) ? last.totalTokens :
+      count(last?.inputTokens) && count(last?.outputTokens) ? last.inputTokens+last.outputTokens : null;
+    if(count(window) && window>0 && count(used)) context=Math.min(100,used/window*100);
     let at=performance.now();
     const prev=sample?.turn===key && sample.thread===id ? sample : null;
     let speed=null;
@@ -172,14 +196,18 @@ function mountUsageCapsule(schedule) {
           'data-app-action-sidebar-thread-selected','data-app-action-sidebar-thread-host-id','data-content-search-turn-key','data-turn-id']});
     }
     owner=ref;
-    sample={thread:id,turn:key,session,request,speed,total:config.outputTps?total:null,at};
+    const thread=taskThread(msg.hostId,id), saved=history.get(thread);
+    const nextSession=keepCache(session,saved?.session), nextRequest=keepCache(request,saved?.request);
+    const nextSpeed=speed??saved?.speed??null, nextContext=context??saved?.context??null;
+    remember(thread,{session:nextSession,request:nextRequest,speed:nextSpeed,context:nextContext});
+    sample={thread:id,turn:key,session:nextSession,request:nextRequest,speed:nextSpeed,total:config.outputTps?total:null,at,context:nextContext};
     schedule();
   }
   function unmount(){
     closeDetails();
     size.disconnect();
     bar?.remove();
-    bar=fields=anchor=null;
+    bar=fields=anchor=renderMeter=null;
   }
   function visibility(){
     if(doc.hidden)reset();
@@ -230,11 +258,23 @@ function mountUsageCapsule(schedule) {
       else part.title=hint;
       fields[name]=value;
       bar.append(part);
+      return part;
     };
     if(config.cacheHitRate)add('cache',text('缓存','Cache'));
     if(config.outputTps)add('speed','TPS',text(
       '最近两次用量回报之间的平均输出速度，含等待时间','Output tokens per second between the latest two reports, including waits'),true);
-    if(config.contextCapsule)add('context',text('上下文','Context'),text('当前上下文用量','Current context usage'));
+    if(config.contextCapsule){
+      const chip=add('context',text('上下文','Context'),text('当前上下文用量','Current context usage'));
+      // Keep the native details tooltip reachable while its ring is hidden.
+      const relay=(type,extra={})=>{
+        const el=renderMeter;if(!el)return;
+        const r=el.getBoundingClientRect();
+        el.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'mouse',
+          clientX:r.x+r.width/2,clientY:r.y+r.height/2,...extra}));
+      };
+      chip.addEventListener('pointerenter',()=>{relay('pointerover');relay('pointermove');});
+      chip.addEventListener('pointerleave',()=>{relay('pointerout',{relatedTarget:null});relay('pointerleave',{relatedTarget:null});});
+    }
     box.append(bar);
     size.observe(bar);
   }
@@ -245,12 +285,14 @@ function mountUsageCapsule(schedule) {
     }
     if(owner && !owns(owner))reset();
     if(!bar?.isConnected){unmount();build();}
+    renderMeter=meter||null;
     const put=(field,value)=>{
       if(field && field.textContent!==value)field.textContent=value;
     };
+    const saved=sample?null:savedUsage();
     put(fields.context,format(percent));
-    put(fields.cache,format(sample?.[config.cacheScope]?.rate));
-    const rate=sample?.speed;
+    put(fields.cache,format((sample?.[config.cacheScope] ?? saved?.[config.cacheScope])?.rate));
+    const rate=sample?.speed ?? saved?.speed ?? null;
     put(fields.speed,rate==null?'—':rate<0.1?'<0.1':rate.toFixed(rate<100?1:0));
     setAttr(bar,'data-cp-band',band);
     if(fields.context)bar.style.setProperty('--cp-pct',(percent??0)+'%');
@@ -283,7 +325,11 @@ function mountUsageCapsule(schedule) {
     setAttr(bar,'data-cp-stats',inline?'inline':'row');
     updateDetails();
   }
-  return {apply,render,release};
+  return {apply,render,release,context:()=>{
+    if(Number.isFinite(sample?.context))return sample.context;
+    const saved=savedUsage();
+    return Number.isFinite(saved?.context)?saved.context:null;
+  }};
 }
 
 function mountComposerControls(onPicker) {
@@ -329,15 +375,20 @@ function mountComposerControls(onPicker) {
       box.querySelector('[aria-label^="上下文用量"],[aria-label^="Context usage" i],[data-context-usage]');
     if (meter!==trigger) {
       meter?.removeAttribute('data-cp-context');
+      meter?.removeAttribute('data-cp-context-source');
       meter=trigger;
     }
     const label=meter?.getAttribute('aria-label') || '';
     const percentage=label.match(/(\d{1,3}(?:[.,]\d+)?)\s*[%％]/);
-    const usage=percentage ? Math.min(100,Number(percentage[1].replace(',','.'))) : null;
+    let usage=percentage ? Math.min(100,Number(percentage[1].replace(',','.'))) : null;
+    if(usage==null) usage=usageBar.context();
     const band=usage>=92?'high':usage>=80?'near':'normal';
-    if (meter) setAttr(meter,'data-cp-context',band);
+    if (meter) {
+      setAttr(meter,'data-cp-context',band);
+      setAttr(meter,'data-cp-context-source',config.contextCapsule?'prism':null);
+    }
     usageBar.render(meter,model,usage,band);
-    const current=usage==null ? null : (meter.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
+    const current=usage==null || !meter ? null : (meter.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
       .map(id=>doc.getElementById(id)).find(n=>n?.matches('[role="tooltip"]:not([hidden])')) || null;
     // Read expansion from the current box so dismissed or replaced triggers
     // (including keyboard-opened permissions) cannot leave the optics on hold.
@@ -470,6 +521,7 @@ function mountComposerControls(onPicker) {
     changes.disconnect();resize.disconnect();
     box?.removeEventListener('focusin',focus);
     meter?.removeAttribute('data-cp-context');
+    meter?.removeAttribute('data-cp-context-source');
     clearRail();unmarkTip();
     box=meter=strip=null;expanded=false;
   }

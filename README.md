@@ -110,11 +110,11 @@ Color sampling uses a local 40 × 28 thumbnail or one decoded video frame. The r
 
 ### Conversation usage
 
-Under **Alt + Shift + P → Appearance → Conversation usage**, toggle the context capsule, cache hit rate and output speed separately. All three start enabled. The capsule sits beside the native context ring or below the controls in a narrow window.
+Under **Alt + Shift + P → Appearance → Conversation usage**, toggle the context capsule, cache hit rate and output speed separately. All three start enabled. While the context capsule is on, the native ring is hidden; the capsule moves below the controls in a narrow window.
 
-Context follows the ring's used percentage. Cache defaults to **Session**, dividing cached input tokens by total input tokens across the current conversation. Select **Latest request** for the most recent call. Hover or focus Cache to compare both percentages and exact token counts. Press Esc to dismiss.
+Context shows the used percentage of the current window: it follows the native ring, or is derived from the usage reports delivered to the window when the ring is off. Hovering the Context chip still shows the native details tooltip. Cache defaults to **Session**, dividing cached input tokens by total input tokens across the current conversation. Select **Latest request** for the most recent call. Hover or focus Cache to compare both percentages and exact token counts. Press Esc to dismiss.
 
-TPS divides the increase in cumulative output tokens by the seconds between two usage reports in the same turn, including tools and waits. A dash indicates missing or insufficient samples. The display uses numeric reports already delivered to this window and matches them to the active conversation. It keeps samples in memory, reads no chat text or session files, and makes no additional requests.
+TPS divides the increase in cumulative output tokens by the seconds between two usage reports in the same turn, including tools and waits. A dash appears only before the first valid reading in this window; afterwards the last known cache hit rate and TPS stay visible across new turns, thread switches and deep sleep until a fresh report replaces them. The display uses numeric reports already delivered to this window and matches them to the active conversation. It keeps samples in memory per conversation, reads no chat text or session files, and makes no additional requests.
 
 ## Task feedback and rendering
 
