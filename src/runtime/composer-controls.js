@@ -21,9 +21,9 @@ function mountUsageCapsule(schedule) {
     const row=selectedTaskRow(box);
     const saved=row?history.get(rowThread(row)):null;
     if(!saved)return null;
-    // The sidebar can still mark A selected while a UUID-keyed thread B is
-    // rendered. Only reuse A's retained values when the visible turn agrees
-    // with the history entry (or the visible key is not a turn UUID).
+    // The sidebar can still mark A selected while thread B is rendered. Only
+    // reuse A's retained values when the visible turn agrees with the history
+    // entry (or no keyed turn is visible).
     const page=currentPage();
     if(!page||inactiveSurface(box))return null;
     const nodes=page.querySelectorAll(taskKeyNode);
@@ -31,8 +31,7 @@ function mountUsageCapsule(schedule) {
       if(inactiveSurface(nodes[i]))continue;
       const key=taskKey(nodes[i]);
       if(!key)continue;
-      if(taskUUID(key))return saved.turn===key?saved:null;
-      break;
+      return saved.turn===key?saved:null;
     }
     return saved;
   }
@@ -183,7 +182,10 @@ function mountUsageCapsule(schedule) {
     const ref=resolve(msg.hostId,id,key);
     if(!ref)return;
     if(msg.method==='turn/started'){
-      reset();schedule();return;
+      reset();
+      const thread=taskThread(msg.hostId,id), saved=history.get(thread);
+      if(thread && saved)remember(thread,{...saved,turn:key});
+      schedule();return;
     }
     // The host supplies an inclusive cumulative total. Never add snapshots
     // or average percentages across requests of different sizes.

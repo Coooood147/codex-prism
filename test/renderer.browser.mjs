@@ -985,6 +985,39 @@ test('Usage capsule suppresses retained values while the visible UUID turn disag
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='50%');
   await page.evaluate(()=>window.__codexPrismDispose());
 });
+test('Usage capsule rejects retained values for a mismatched non-UUID turn and restores them on a validated turn start',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  // Visible non-UUID turn B while the sidebar still selects thread one: suppressed after a reset.
+  await page.evaluate(()=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey='visible-b';
+    document.querySelector('main').append(node);
+  });
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  // A validated turn start for thread one advances the retained turn key and brings its values back.
+  const key='22222222-2222-2222-2222-222222222222';
+  await page.evaluate(key=>{
+    document.querySelector('[data-content-search-turn-key]').dataset.contentSearchTurnKey=key;
+    report({key,method:'turn/started'});
+  },key);
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['76%','—','63%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
 
 async function controls(t) {
   const page=await fixture(t,{intensity:0,darkPalette:'warm'});
