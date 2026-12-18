@@ -699,8 +699,8 @@ test('soft wrapping Chinese text keeps the whole second line visible alongside a
   assert.ok(result.overflow===0 && result.offset>=19 && result.bottom<=.5 && result.height<=14.5,JSON.stringify(result));
 });
 
-async function usageFixture(t) {
-  const page=await fixture(t,{language:'zh-CN',intensity:0,liquidGlass:false,motionLevel:'off'});
+async function usageFixture(t,settings={}) {
+  const page=await fixture(t,{language:'zh-CN',intensity:0,liquidGlass:false,motionLevel:'off',...settings});
   await page.evaluate(()=>{
     document.querySelector('aside').innerHTML='<div data-app-action-sidebar-thread-id="local:one" data-app-action-sidebar-thread-selected="true" data-app-action-sidebar-thread-host-id="local"></div>';
     const box=document.querySelector('[data-composer-surface-variant]');
@@ -932,8 +932,58 @@ test('Usage capsule replaces the native ring, derives context from token reports
   await page.waitForSelector('.cp-usage',{timeout:3000});
   await page.waitForTimeout(100);
   assert.deepEqual(await values(),['76%','60.0','45%']);
+  // The hover details use the same retained values as the pill.
+  await page.locator('.cp-usage-cache').hover();
+  await page.locator('#codex-prism-cache-details').waitFor({state:'visible'});
+  assert.deepEqual(await page.locator('#codex-prism-cache-details .cp-cache-line strong').allTextContents(),['76%','75%']);
+  assert.deepEqual(await page.locator('#codex-prism-cache-details .cp-cache-tokens').allTextContents(),['760 / 1,000','300 / 400']);
+  await page.mouse.move(1,1);
+  await page.locator('#codex-prism-cache-details').waitFor({state:'detached'});
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
+});
+test('Usage capsule still consumes usage reports when only the context chip is enabled',async t=>{
+  const page=await usageFixture(t,{cacheHitRate:false,outputTps:false});
+  page.setDefaultTimeout(3000);
+  assert.equal(await page.locator('.cp-usage-cache').count(),0);
+  assert.equal(await page.locator('.cp-usage-speed').count(),0);
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='0');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
+  await page.evaluate(()=>report({total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400}));
+  await page.evaluate(()=>document.querySelector('#ring').remove());
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='40%');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['40%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
+test('Usage capsule suppresses retained values while the visible UUID turn disagrees with the selected sidebar row',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  // The sidebar still selects thread one while a different UUID turn is rendered.
+  await page.evaluate(()=>{
+    const node=document.createElement('div');
+    node.setAttribute('data-turn-transcript','');
+    node.dataset.turnId='11111111-1111-1111-1111-111111111111';
+    document.querySelector('main').append(node);
+  });
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  assert.equal(await page.locator('.cp-usage-speed b').innerText(),'—');
+  // A report that resolves against the visible UUID turn fills that thread's own values.
+  await page.evaluate(()=>report({id:'two',key:'11111111-1111-1111-1111-111111111111',input:400,cached:100,sessionInput:1000,sessionCached:500}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='50%');
+  await page.evaluate(()=>window.__codexPrismDispose());
 });
 
 async function controls(t) {

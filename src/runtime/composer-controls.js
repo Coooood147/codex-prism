@@ -19,7 +19,22 @@ function mountUsageCapsule(schedule) {
   function savedUsage(){
     if(!box)return null;
     const row=selectedTaskRow(box);
-    return row?history.get(rowThread(row))||null:null;
+    const saved=row?history.get(rowThread(row)):null;
+    if(!saved)return null;
+    // The sidebar can still mark A selected while a UUID-keyed thread B is
+    // rendered. Only reuse A's retained values when the visible turn agrees
+    // with the history entry (or the visible key is not a turn UUID).
+    const page=currentPage();
+    if(!page||inactiveSurface(box))return null;
+    const nodes=page.querySelectorAll(taskKeyNode);
+    for(let i=nodes.length-1;i>=0;i--){
+      if(inactiveSurface(nodes[i]))continue;
+      const key=taskKey(nodes[i]);
+      if(!key)continue;
+      if(taskUUID(key))return saved.turn===key?saved:null;
+      break;
+    }
+    return saved;
   }
   const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
@@ -103,8 +118,9 @@ function mountUsageCapsule(schedule) {
   }
   function updateDetails(){
     if(!details)return;
+    const saved=sample?null:savedUsage();
     for(const [scope,row] of Object.entries(details.rows)){
-      const data=sample?.[scope];
+      const data=sample?.[scope] ?? saved?.[scope];
       row.value.textContent=format(data?.rate);
       row.tokens.textContent=data ? data.cached.toLocaleString('en-US')+' / '+data.input.toLocaleString('en-US') : '— / —';
       row.fill.style.width=(data?.rate??0)+'%';
@@ -157,9 +173,11 @@ function mountUsageCapsule(schedule) {
     if(![id,key].every(s=>typeof s==='string' && /^[\w-]{1,100}$/.test(s)))return;
     if(msg.method==='turn/started' && sample?.thread===id && owner?.thread===taskThread(msg.hostId,id) && owns(owner)){
       // The session survives a new turn. Its request and timing baseline do not.
-      const saved=history.get(taskThread(msg.hostId,id));
-      sample={thread:id,turn:key,session:keepCache(sample.session,saved?.session),request:keepCache(null,saved?.request),
-        total:null,speed:saved?.speed??sample.speed??null,context:sample.context??saved?.context??null};
+      const thread=taskThread(msg.hostId,id), saved=history.get(thread);
+      const nextSession=keepCache(sample.session,saved?.session), nextRequest=keepCache(null,saved?.request);
+      const nextSpeed=saved?.speed??sample.speed??null, nextContext=sample.context??saved?.context??null;
+      sample={thread:id,turn:key,session:nextSession,request:nextRequest,total:null,speed:nextSpeed,context:nextContext};
+      if(thread)remember(thread,{turn:key,session:nextSession,request:nextRequest,speed:nextSpeed,context:nextContext});
       schedule();return;
     }
     const ref=resolve(msg.hostId,id,key);
@@ -199,7 +217,7 @@ function mountUsageCapsule(schedule) {
     const thread=taskThread(msg.hostId,id), saved=history.get(thread);
     const nextSession=keepCache(session,saved?.session), nextRequest=keepCache(request,saved?.request);
     const nextSpeed=speed??saved?.speed??null, nextContext=context??saved?.context??null;
-    remember(thread,{session:nextSession,request:nextRequest,speed:nextSpeed,context:nextContext});
+    remember(thread,{turn:key,session:nextSession,request:nextRequest,speed:nextSpeed,context:nextContext});
     sample={thread:id,turn:key,session:nextSession,request:nextRequest,speed:nextSpeed,total:config.outputTps?total:null,at,context:nextContext};
     schedule();
   }
@@ -231,7 +249,7 @@ function mountUsageCapsule(schedule) {
     if(!box)return;
     if(!config.outputTps && sample){sample.total=null;sample.speed=null;}
     if(!config.cacheHitRate && sample)sample.session=sample.request=null;
-    const needed=config.cacheHitRate || config.outputTps;
+    const needed=config.cacheHitRate || config.outputTps || config.contextCapsule;
     if(needed!==listener){
       listener=needed;
       if(needed){
