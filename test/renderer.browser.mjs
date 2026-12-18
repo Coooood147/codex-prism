@@ -990,10 +990,11 @@ test('Usage capsule rejects retained values for a mismatched non-UUID turn and r
   page.setDefaultTimeout(3000);
   await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
-  // Visible non-UUID turn B while the sidebar still selects thread one: suppressed after a reset.
+  // Visible non-UUID turn key reused from another chat while the sidebar still
+  // selects thread one: key equality alone must not reuse thread one's values.
   await page.evaluate(()=>{
     const node=document.createElement('div');
-    node.dataset.contentSearchTurnKey='visible-b';
+    node.dataset.contentSearchTurnKey='a';
     document.querySelector('main').append(node);
   });
   await page.evaluate(()=>{

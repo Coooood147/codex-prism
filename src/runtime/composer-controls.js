@@ -22,7 +22,7 @@ function mountUsageCapsule(schedule) {
     const saved=row?history.get(rowThread(row)):null;
     if(!saved)return null;
     // The sidebar can still mark A selected while thread B is rendered. Only
-    // reuse A's retained values when the visible turn agrees with the history
+    // reuse A's retained values when a visible UUID turn confirms the history
     // entry (or no keyed turn is visible).
     const page=currentPage();
     if(!page||inactiveSurface(box))return null;
@@ -31,7 +31,9 @@ function mountUsageCapsule(schedule) {
       if(inactiveSurface(nodes[i]))continue;
       const key=taskKey(nodes[i]);
       if(!key)continue;
-      return saved.turn===key?saved:null;
+      // Short turn ids can repeat across chats; key equality alone is not
+      // thread identity.
+      return taskUUID(key) && saved.turn===key?saved:null;
     }
     return saved;
   }
