@@ -213,6 +213,7 @@ function appearanceView(ui) {
     surfaces,
     card(heading(text('对话用量','Conversation usage')),
       usageToggle('contextCapsule',text('上下文胶囊','Context capsule'),text('显示这次对话已使用的上下文比例。','Show how much of the context window this chat has used.')),
+      usageToggle('hideNativeRing',text('隐藏原生上下文圆环','Hide native context ring'),text('只隐藏 Codex 自带的圆环。开启上下文胶囊后，可悬停查看原生详情。','Hide the Codex ring. Hover the Context capsule for native details when available.')),
       usageToggle('cacheHitRate',text('缓存命中率','Cache hit rate'),text('显示输入 token 中命中缓存的比例，可选会话累计或本次请求。','Show the share of input tokens served from cache for the session or the latest request.')),
       config.cacheHitRate && segments(text('缓存统计范围','Cache scope'),[
         ['session',text('会话累计','Session')],['request',text('本次请求','Latest request')]],
@@ -220,8 +221,8 @@ function appearanceView(ui) {
       config.cacheHitRate && note(text('悬停在「缓存」上可对照两项命中率和 token 数。',
         'Hover over Cache to compare both rates and token counts.')),
       usageToggle('outputTps',text('输出速度 · TPS','Output speed · TPS'),text('显示两次用量更新之间平均每秒输出的 token 数，包含等待时间。','Show average output tokens per second between reports, including waits.')),
-      config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。样本不足时显示 —。',
-        'TPS counts output tokens per second between usage reports, including waits. A dash means there is not enough data.'))),
+      config.outputTps && note(text('TPS 是两次用量更新之间每秒输出的 token 数，包含等待时间。新一轮先沿用上次读数，无法确认会话时显示 —。',
+        'TPS counts output tokens per second between usage reports, including waits. The previous reading stays until a new one is available for the same chat.'))),
     calendarSettings(ui),
     card(line(el('span','tint-label',autoLabel,tintStrip),
           toggle(autoLabel,autoOn,on=>patchConfig(on?{accent:'follow',autoTint:true}:{autoTint:false}),

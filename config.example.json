@@ -26,6 +26,7 @@
   "nativeExport": true,
   "dotBackground": true,
   "contextCapsule": true,
+  "hideNativeRing": false,
   "cacheHitRate": true,
   "cacheScope": "session",
   "outputTps": true,

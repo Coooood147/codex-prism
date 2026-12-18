@@ -119,6 +119,7 @@ test('System shows local support codes only on request and leaves starring to Gi
   assert.deepEqual(requests,[]);
 });
 
+
 test('Prism Spectrum goes from an offline poster to the actual looping MP4 and back to a landscape',async t=>{
   const page=await fixture(t,{language:'zh-CN',dockWidth:380});
   page.setDefaultTimeout(8000);
@@ -699,8 +700,8 @@ test('soft wrapping Chinese text keeps the whole second line visible alongside a
   assert.ok(result.overflow===0 && result.offset>=19 && result.bottom<=.5 && result.height<=14.5,JSON.stringify(result));
 });
 
-async function usageFixture(t) {
-  const page=await fixture(t,{language:'zh-CN',intensity:0,liquidGlass:false,motionLevel:'off'});
+async function usageFixture(t,settings={}) {
+  const page=await fixture(t,{language:'zh-CN',intensity:0,liquidGlass:false,motionLevel:'off',...settings});
   await page.evaluate(()=>{
     document.querySelector('aside').innerHTML='<div data-app-action-sidebar-thread-id="local:one" data-app-action-sidebar-thread-selected="true" data-app-action-sidebar-thread-host-id="local"></div>';
     const box=document.querySelector('[data-composer-surface-variant]');
@@ -711,16 +712,155 @@ async function usageFixture(t) {
        <button data-selected-reasoning-effort style="width:110px">Model</button><button id="send">Send</button>
        </div></div>`);
     window.report=({id='one',key='a',total=100,input=1000,cached=760,sessionInput=input,sessionCached=cached,
+      contextWindow=0,lastTotal=0,
       origin=location.origin,hostId='local',method='thread/tokenUsage/updated',source=true}={})=>{
       const data={type:'mcp-notification',method,hostId,params:{threadId:id,turnId:key,
         tokenUsage:{total:{outputTokens:total,inputTokens:sessionInput,cachedInputTokens:sessionCached},
-          last:{inputTokens:input,cachedInputTokens:cached}}}};
+          last:{inputTokens:input,cachedInputTokens:cached,totalTokens:lastTotal},modelContextWindow:contextWindow}}};
       window.dispatchEvent(new MessageEvent('message',{source:source?window:null,origin,data}));
     };
   });
   await page.waitForSelector('.cp-usage[data-cp-stats="inline"]',{timeout:2500});
   return page;
 }
+test('retained usage follows turn identity after wake, even without the sidebar',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3500);
+  const a='aaaaaaaa-1111-1111-1111-111111111111',b='bbbbbbbb-2222-2222-2222-222222222222';
+  const values=()=>page.locator('.cp-usage b').allTextContents();
+  const settled=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>r())))));
+  const wake=async()=>{
+    for(const value of [true,false]){
+      await page.evaluate(value=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value});
+        document.dispatchEvent(new Event('visibilitychange'));
+      },value);
+      await settled();
+    }
+  };
+  await page.evaluate(key=>{
+    document.querySelector('#ring').remove();
+    const node=document.createElement('article');
+    node.dataset.turnTranscript='';node.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(node);
+    window.tick=1000;
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>window.tick});
+    report({key,total:100,contextWindow:1000,lastTotal:400});
+    window.tick+=1000;report({key,total:160,contextWindow:1000,lastTotal:450});
+  },a);
+  const readings=['76%','60.0','45%'],empty=['—','—','—'];
+  await settled();assert.deepEqual(await values(),readings);
+  await wake();assert.deepEqual(await values(),readings);
+  await page.evaluate(key=>{
+    document.querySelector('article').dataset.contentSearchTurnKey=key;
+    document.querySelector('aside div').dataset.appActionSidebarThreadId='local:two';
+  },b);
+  await settled();assert.deepEqual(await values(),empty);
+  await page.locator('.cp-usage-cache').hover();
+  assert.deepEqual(await page.locator('.cp-cache-line strong').allTextContents(),['—','—']);
+  await page.evaluate(key=>{
+    document.querySelector('aside div').remove();
+    document.querySelector('article').dataset.contentSearchTurnKey=key;
+  },a);
+  await settled();assert.deepEqual(await values(),readings);
+  await wake();assert.deepEqual(await values(),readings);
+  await page.evaluate(key=>report({method:'turn/started',key}),b);
+  await settled();assert.deepEqual(await values(),readings);
+  await page.evaluate(key=>document.querySelector('article').dataset.contentSearchTurnKey=key,b);
+  await settled();assert.deepEqual(await values(),readings);
+  await page.evaluate(key=>report({key,total:40,cached:120,contextWindow:1000,lastTotal:110}),b);
+  await settled();assert.deepEqual(await values(),['12%','60.0','11%']);
+  await page.evaluate(()=>document.querySelector('article').remove());
+  await settled();assert.deepEqual(await values(),empty);
+});
+
+test('retained usage renders in a detached composer with neither a model picker nor a ring',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(2200);
+  await page.evaluate(()=>{
+    document.querySelector('aside').remove();
+    document.querySelector('[data-composer-trailing-controls]').remove();
+    const key='aaaabbbb-1111-2222-3333-444444444444';
+    const turn=document.createElement('article');
+    turn.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(turn);
+    report({key,contextWindow:1000,lastTotal:550});
+  });
+  const target='.cp-usage-context b:text-is("55%")';
+  await page.waitForSelector(target);
+  for(const value of [true,false]){
+    await page.evaluate(value=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value});
+      document.dispatchEvent(new Event('visibilitychange'));
+    },value);
+    await page.waitForSelector(target,{state:value?'detached':'visible'});
+  }
+});
+
+test('replacing the selected sidebar row invalidates a row-only sample immediately',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(2200);
+  await page.evaluate(()=>{
+    document.querySelector('aside').dataset.sidebarNavigationRoot='';
+    report();
+  });
+  await page.waitForSelector('.cp-usage-cache b:text-is("76%")');
+  await page.evaluate(()=>{
+    const row=document.querySelector('aside div');
+    const next=row.cloneNode();
+    next.dataset.appActionSidebarThreadId='local:two';
+    row.replaceWith(next);
+  });
+  await page.waitForSelector('.cp-usage-cache b:text-is("—")');
+});
+
+test('usage reads the active turn once across context, cache, speed and hover details',async t=>{
+  const page=await usageFixture(t);
+  await page.evaluate(()=>{
+    const main=document.querySelector('main');
+    const turns=document.createDocumentFragment();
+    for(let i=0;i<500;i++){
+      const node=document.createElement('div');node.dataset.contentSearchTurnKey='turn'+i;
+      turns.append(node);
+    }
+    turns.lastChild.dataset.contentSearchTurnKey='aaaaaaaa-1111-1111-1111-111111111111';
+    main.append(turns);
+    document.querySelector('#ring').remove();
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    window.usageScans=0;
+    const query=Element.prototype.querySelectorAll;
+    Element.prototype.querySelectorAll=function(sel){
+      if(sel==='[data-content-search-turn-key],[data-turn-transcript][data-turn-id]')window.usageScans++;
+      return query.call(this,sel);
+    };
+    report({key:'aaaaaaaa-1111-1111-1111-111111111111',contextWindow:1000,lastTotal:560});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='56%',null,{timeout:2500});
+  await page.locator('.cp-usage-cache').hover();
+  await page.locator('.cp-cache-line').first().waitFor({timeout:1500});
+  assert.equal(await page.evaluate(()=>window.usageScans),1);
+});
+
+test('empty short-key reports cannot restore usage from another screen',async t=>{
+  const page=await usageFixture(t);
+  await page.evaluate(()=>{
+    document.querySelector('#ring').remove();
+    const key='aaaaaaaa-1111-1111-1111-111111111111';
+    const node=document.createElement('div');node.dataset.contentSearchTurnKey=key;
+    document.querySelector('main').append(node);
+    report({key,contextWindow:1000,lastTotal:500});
+  });
+  await page.waitForSelector('.cp-usage-context b:text-is("50%")',{timeout:3000});
+  await page.evaluate(()=>{
+    document.querySelector('[data-content-search-turn-key]').remove();
+    report({key:'x',sessionInput:0,sessionCached:0,input:0,cached:0,total:0});
+  });
+  await page.waitForTimeout(120);
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['—','—','—']);
+});
+
 test('Usage capsule scopes metrics to the active thread, handles missing counters and samples output over time',async t=>{
   const page=await usageFixture(t);
   const values=()=>page.locator('.cp-usage b').allTextContents();
@@ -744,7 +884,7 @@ test('Usage capsule scopes metrics to the active thread, handles missing counter
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='0%');
   assert.deepEqual(await values(),['0%','—','93%']);
   await page.evaluate(()=>report({key:'c',input:0,cached:500,total:null}));
-  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='—');
+  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>r())));
   assert.deepEqual(await values(),['—','—','93%']);
   await page.evaluate(()=>report());
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
@@ -799,8 +939,9 @@ test('Cache scope compares exact request and session inputs, refreshes on hover 
   assert.ok(rect.y+rect.height<=(await page.locator('[data-selected-reasoning-effort]').boundingBox()).y);
   assert.equal(await panel.locator('[data-current] > span:first-child').innerText(),'本次请求');
   await page.evaluate(()=>report({method:'turn/started',key:'next'}));
-  await waitRate('—');
-  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','—']);
+  await page.waitForTimeout(75);
+  assert.equal(await cache.locator('b').innerText(),'10%');
+  assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['90.5%','10%']);
   await page.evaluate(()=>report({key:'next',sessionInput:100,sessionCached:200,input:100,cached:0}));
   await waitRate('0%');
   assert.deepEqual(await panel.locator('.cp-cache-line strong').allTextContents(),['—','0%']);
@@ -859,6 +1000,233 @@ test('Usage capsule leaves the ring and actions interactive, wraps below narrow 
   assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
   await page.evaluate(()=>window.__codexPrismDispose());
   assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
+});
+test('Usage capsule independently hides the native ring, derives context from token reports and keeps last values across turns and deep sleep',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  const values=()=>page.locator('.cp-usage b').allTextContents();
+  const ringStyle=()=>page.evaluate(()=>{
+    const ring=document.querySelector('#ring');
+    return ring?{source:ring.getAttribute('data-cp-context-source'),visibility:getComputedStyle(ring).visibility}:null;
+  });
+  assert.deepEqual(await ringStyle(),{source:null,visibility:'visible'});
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'63%');
+  const TURN='99999999-9999-9999-9999-999999999999';
+  await page.evaluate(turn=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+  },TURN);
+
+  // Visibility of the native control and the Prism chip is independent.
+  await page.keyboard.press('Alt+Shift+p');
+  await page.locator('[data-tab=appearance]').click();
+  const chip=page.getByRole('switch',{name:'上下文胶囊',exact:true});
+  const hide=page.getByRole('switch',{name:'隐藏原生上下文圆环',exact:true});
+  assert.equal(await hide.getAttribute('aria-checked'),'false');
+  await hide.click();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).visibility==='hidden');
+  await chip.click();
+  await page.locator('.cp-usage-context').waitFor({state:'detached',timeout:1500});
+  assert.deepEqual(await ringStyle(),{source:'prism',visibility:'hidden'});
+  await hide.click();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).visibility==='visible');
+  await chip.click();
+  await page.waitForSelector('.cp-usage-context');
+  assert.deepEqual(await ringStyle(),{source:null,visibility:'visible'});
+  await hide.click();
+  await page.keyboard.press('Alt+Shift+p');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).visibility==='hidden');
+  const blocked=await page.evaluate(()=>{
+    const ring=document.querySelector('#ring'),r=ring.getBoundingClientRect();
+    window.hovers=[];
+    for(const type of ['pointerover','pointermove','pointerout','pointerleave'])
+      ring.addEventListener(type,()=>hovers.push(type));
+    return !ring.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+  });
+  assert.equal(blocked,true);
+  await page.mouse.move(1,1);
+  await page.evaluate(()=>hovers.length=0);
+  await page.locator('.cp-usage-context').hover();
+  await page.mouse.move(1,1);
+  assert.deepEqual(await page.evaluate(()=>hovers),['pointerover','pointermove','pointerout','pointerleave']);
+
+  // The context chip is a single flat pill (no fill block cutting through its label) with breathing room from TPS.
+  const style=await page.evaluate(()=>({
+    bg:getComputedStyle(document.querySelector('.cp-usage-context')).backgroundImage,
+    gap:Math.round(document.querySelector('.cp-usage-context').getBoundingClientRect().left-
+      document.querySelector('.cp-usage-speed > span').getBoundingClientRect().right),
+  }));
+  assert.equal(style.bg,'none');
+  assert.ok(style.gap>=12,JSON.stringify(style));
+
+  // Token reports fill all three values; the context chip survives the native ring disappearing.
+  await page.evaluate(()=>{
+    window.__tick=1000;
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>window.__tick});
+    report({key:'99999999-9999-9999-9999-999999999999',total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='63%');
+  await page.evaluate(()=>document.querySelector('#ring').remove());
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='40%');
+  assert.deepEqual(await values(),['76%','—','40%']);
+  await page.evaluate(()=>{
+    window.__tick=2000;
+    report({key:'99999999-9999-9999-9999-999999999999',total:160,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:450});
+  });
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-speed b')?.textContent==='60.0');
+  assert.deepEqual(await values(),['76%','60.0','45%']);
+
+  // A new turn keeps the last known values instead of flashing back to dashes.
+  await page.evaluate(()=>{
+    const key='88888888-8888-8888-8888-888888888888';
+    report({method:'turn/started',key});
+    document.querySelector('[data-content-search-turn-key]').dataset.contentSearchTurnKey=key;
+  });
+  await page.waitForTimeout(75);
+  assert.deepEqual(await values(),['76%','60.0','45%']);
+
+  // Deep sleep releases the capsule; restoring the window brings the sticky values back.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage').count(),0);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.deepEqual(await values(),['76%','60.0','45%']);
+  // The hover details use the same retained values as the pill.
+  await page.locator('.cp-usage-cache').hover();
+  await page.locator('#codex-prism-cache-details').waitFor({state:'visible'});
+  assert.deepEqual(await page.locator('#codex-prism-cache-details .cp-cache-line strong').allTextContents(),['76%','75%']);
+  assert.deepEqual(await page.locator('#codex-prism-cache-details .cp-cache-tokens').allTextContents(),['760 / 1,000','300 / 400']);
+  await page.mouse.move(1,1);
+  await page.locator('#codex-prism-cache-details').waitFor({state:'detached'});
+  await page.evaluate(()=>window.__codexPrismDispose());
+  assert.equal(await page.locator('[data-cp-context],.cp-usage').count(),0);
+});
+test('Usage capsule still consumes usage reports when only the context chip is enabled',async t=>{
+  const page=await usageFixture(t,{cacheHitRate:false,outputTps:false});
+  page.setDefaultTimeout(3000);
+  assert.equal(await page.locator('.cp-usage-cache').count(),0);
+  assert.equal(await page.locator('.cp-usage-speed').count(),0);
+  assert.equal(await page.locator('#ring').isVisible(),true);
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['63%']);
+  await page.evaluate(()=>{
+    const turn='33333333-3333-3333-3333-333333333333';
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+    report({key:turn,total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
+  });
+  await page.evaluate(()=>document.querySelector('#ring').remove());
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='40%');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['40%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
+test('Usage capsule validates report-derived context against the visible turn',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>document.querySelector('#ring').removeAttribute('aria-label'));
+  // A row-validated short-key sample is not shown while no UUID turn confirms the composer.
+  await page.evaluate(()=>report({contextWindow:1000,lastTotal:400}));
+  await page.waitForTimeout(75);
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'—');
+  // Rendering a different UUID turn must not expose the row-validated sample's context.
+  const turn='44444444-4444-4444-4444-444444444444';
+  await page.evaluate(turn=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+  },turn);
+  await page.waitForTimeout(75);
+  assert.equal(await page.locator('.cp-usage-context b').innerText(),'—');
+  // A report resolved against that visible UUID turn shows its own context.
+  await page.evaluate(turn=>report({key:turn,contextWindow:1000,lastTotal:450}),turn);
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-context b').textContent==='45%');
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
+test('Usage capsule suppresses retained values while the visible UUID turn disagrees with the selected sidebar row',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  // The sidebar still selects thread one while a different UUID turn is rendered.
+  await page.evaluate(()=>{
+    const node=document.createElement('div');
+    node.setAttribute('data-turn-transcript','');
+    node.dataset.turnId='11111111-1111-1111-1111-111111111111';
+    document.querySelector('main').append(node);
+  });
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  assert.equal(await page.locator('.cp-usage-speed b').innerText(),'—');
+  // A report that resolves against the visible UUID turn fills that thread's own values.
+  await page.evaluate(()=>report({id:'two',key:'11111111-1111-1111-1111-111111111111',input:400,cached:100,sessionInput:1000,sessionCached:500}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='50%');
+  await page.evaluate(()=>window.__codexPrismDispose());
+});
+test('Usage capsule rejects retained values for a mismatched non-UUID turn and restores them on a validated turn start',async t=>{
+  const page=await usageFixture(t);
+  page.setDefaultTimeout(3000);
+  await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  // No visible keyed turn: the retained values cannot be tied to the composer and stay suppressed.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  // Visible non-UUID turn key reused from another chat while the sidebar still
+  // selects thread one: key equality alone must not reuse thread one's values.
+  await page.evaluate(()=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey='a';
+    document.querySelector('main').append(node);
+  });
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
+  // A validated turn start for thread one advances the retained turn key and brings its values back.
+  const key='22222222-2222-2222-2222-222222222222';
+  await page.evaluate(key=>{
+    document.querySelector('[data-content-search-turn-key]').dataset.contentSearchTurnKey=key;
+    report({key,method:'turn/started'});
+  },key);
+  await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  assert.deepEqual(await page.locator('.cp-usage b').allTextContents(),['76%','—','63%']);
+  await page.evaluate(()=>window.__codexPrismDispose());
 });
 
 async function controls(t) {
@@ -3149,7 +3517,7 @@ if(previousCompiler) test('26.1212 sidebar and dock update and roll back on the 
 test('Usage switches and cache scope sync on an old UI host, survive rollback and migrate only display preferences',async t=>{
   const cfg=normalizeConfig({language:'zh-CN',motionLevel:'off',mascot:{enabled:false}});
   const legacy={...cfg};
-  for(const key of ['cacheHitRate','outputTps','contextCapsule','cacheScope'])delete legacy[key];
+  for(const key of ['cacheHitRate','outputTps','contextCapsule','cacheScope','hideNativeRing'])delete legacy[key];
   const ui={version:BASE_VERSION,files:uiSources()};
   const old=previousCompiler && previousCompiler.BASE_VERSION.startsWith('0.2.') ? previousCompiler : null;
   const preview=old ? old.compileRuntimeBundle(legacy,ui).script :
@@ -3179,6 +3547,9 @@ test('Usage switches and cache scope sync on an old UI host, survive rollback an
   }
   const toggle=(p,name)=>p.getByRole('switch',{name,exact:true});
   const prefs={cacheHitRate:false,contextCapsule:true,outputTps:true,cacheScope:'request'};
+  await toggle(main,'隐藏原生上下文圆环').click();
+  await second.locator('[aria-label="隐藏原生上下文圆环"][aria-checked="true"]').waitFor({state:'attached'});
+  assert.equal(await second.evaluate(()=>localStorage.getItem('codex-prism:ring-v1')),'1');
   await main.getByRole('button',{name:'本次请求',exact:true}).click();
   await second.locator('[aria-label="本次请求"][aria-pressed="true"]').waitFor({state:'attached'});
   await toggle(main,'缓存命中率').click();
@@ -3198,7 +3569,8 @@ test('Usage switches and cache scope sync on an old UI host, survive rollback an
   await open(main,compileRuntimeBundle(cfg).script);
   assert.equal(await toggle(main,'缓存命中率').getAttribute('aria-checked'),'false');
   await toggle(main,'上下文胶囊').click();
-  assert.deepEqual(await main.evaluate(()=>window.patches),[{...prefs,contextCapsule:false}]);
+  assert.deepEqual(await main.evaluate(()=>window.patches),[{...prefs,contextCapsule:false,hideNativeRing:true}]);
+  assert.equal(await main.evaluate(()=>localStorage.getItem('codex-prism:ring-v1')),null);
   assert.equal(await main.evaluate(()=>localStorage.getItem('codex-prism:usage-v1')),null);
 });
 

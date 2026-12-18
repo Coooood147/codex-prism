@@ -1,5 +1,16 @@
 # 更新日志 · Changelog
 
+## v0.3.7 · 本地体验版 / Unreleased
+
+感谢 [@LHN-xiao-hai-tun 提交的 PR #10](https://github.com/XiGuaOhh/codex-prism/pull/10)，改进了用量胶囊的数值保留、上下文估算、悬停详情和间距。
+
+- 开始新一轮、切回会话或唤醒窗口时，可沿用该会话上次的有效读数。独立窗口无需侧栏也能恢复。会话归属不明确时不复用历史值，缓存详情与胶囊同步切换。
+- 在「外观 → 对话用量」独立控制「隐藏原生上下文圆环」，默认关闭。隐藏后原位置不会拦截点击。Codex 提供原生详情时，可从胶囊的「上下文」查看。
+- 优先采用原生上下文比例，缺少圆环时可根据当前轮次用量估算。长对话中的三个指标和缓存详情共用一次轮次查询。
+- 支持从 v0.2.0 至 v0.3.6 热更新，保留原有配置和壁纸。此体验版尚未发布。
+
+Thanks to [@LHN-xiao-hai-tun](https://github.com/XiGuaOhh/codex-prism/pull/10) for the capsule improvements. Prism can restore readings in the correct conversation, including detached windows, and estimate context usage when the ring is unavailable. The native ring stays visible by default and has its own switch. The capsule and its details share one lookup for the visible turn.
+
 ## [v0.3.6](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.6) · 2026-12-18
 
 首页可以在输入框上方显示 Token 用量热力图。写下一条消息时，当前任务继续计时。切回虚拟桌面后，桌宠也会保持原来的堆叠。

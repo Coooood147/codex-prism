@@ -38,6 +38,22 @@ function viewPreferences() {
   // Keep 0.2.x rollback independent of the 0.2.0 appearance migration.
   // Persist only display choices. Usage samples never leave the renderer.
   const usageKey='codex-prism:usage-v1';
+  // All hosts through 0.3.6 filter this field. Keep the independent choice
+  // separate so a rollback can still update the original three switches.
+  const ringKey='codex-prism:ring-v1';
+  const oldRing=!Object.hasOwn(initial,'hideNativeRing');
+  function readRing(){
+    try{
+      const value=win.localStorage.getItem(ringKey);
+      if(value==='1' || value==='0')return value==='1';
+    }catch{}
+    return null;
+  }
+  let pendingRing=readRing();
+  function clearRing(){
+    pendingRing=null;
+    try{win.localStorage.removeItem(ringKey);}catch{}
+  }
   const switches=['contextCapsule','cacheHitRate','outputTps'];
   const usageKeys=[...switches,'cacheScope'];
   const oldUsage=!Object.hasOwn(initial,'cacheScope');
@@ -82,7 +98,7 @@ function viewPreferences() {
   const merge=(cfg,view)=>({...cfg,...view,mascot:{...cfg.mascot,...view.mascot}});
   function receive(next) {
     host=next;
-    next={...next,...usage()};
+    next={...next,...usage(),hideNativeRing:pendingRing??(!oldRing && host.hideNativeRing===true)};
     if(saved)return merge(next,saved);
     if(!legacy)return next;
     return merge(next,{dotBackground:true,immersiveTitle:true,titleStyle:'veil',
@@ -94,12 +110,20 @@ function viewPreferences() {
   }
   function reset() {
     if(sendHost({type:'resetConfig'})){
-      clear();clearSwitches();
+      clear();clearSwitches();clearRing();
       if(heat.prefs.enabled)heat.change({enabled:false,show:true,range:'all'});
     }
     else dock.offline();
   }
   function save(patch) {
+    if(oldRing && Object.hasOwn(patch,'hideNativeRing')){
+      pendingRing=config.hideNativeRing;
+      try {win.localStorage.setItem(ringKey,pendingRing?'1':'0');}
+      catch {dock.toast(text('仅在当前窗口生效','Changes apply to this window only.'));}
+      patch={...patch};
+      delete patch.hideNativeRing;
+      if(!Object.keys(patch).length)return;
+    }
     if(oldUsage && usageKeys.some(k=>Object.hasOwn(patch,k))){
       pending=pick(config,usageKeys);
       try {win.localStorage.setItem(usageKey,JSON.stringify(pending));}
@@ -110,6 +134,8 @@ function viewPreferences() {
     }
     const migrate=!oldUsage && pending;
     if(migrate)patch={...patch,...pick(config,usageKeys)};
+    const migrateRing=!oldRing && pendingRing!==null;
+    if(migrateRing)patch={...patch,hideNativeRing:config.hideNativeRing};
     if(!legacy){
       // After installing the full build, carry over the hot UI choices on
       // the first explicit save. No writes during startup or host sync.
@@ -117,6 +143,7 @@ function viewPreferences() {
       if(!sendHost({type:'patchConfig',patch:out}))return dock.offline();
       if(saved)clear();
       if(migrate)clearSwitches();
+      if(migrateRing)clearRing();
       return;
     }
     const out={...patch,mascot:{...patch.mascot}};
@@ -133,6 +160,13 @@ function viewPreferences() {
     if(Object.keys(out).length && !sendHost({type:'patchConfig',patch:out}))dock.offline();
   }
   listen(win,'storage',event=>{
+    if(event.key===ringKey && !disposed){
+      if(!oldRing && (pendingRing===null || event.newValue!==null))return;
+      pendingRing=readRing();
+      config={...config,hideNativeRing:pendingRing??(!oldRing && host.hideNativeRing===true)};
+      applyAll();
+      return;
+    }
     if(event.key===usageKey && !disposed){
       if(!oldUsage && (!pending || event.newValue!==null))return;
       pending=readSwitches();
@@ -146,7 +180,7 @@ function viewPreferences() {
       // the storage event arrive independently, in either order.
       if(!saved || event.newValue!==null)return;
       saved=null;
-      config={...host,...usage()};
+      config={...host,...usage(),hideNativeRing:config.hideNativeRing};
     }else{
       saved=read();
       // Do not undo ordinary settings changed since the last host sync.

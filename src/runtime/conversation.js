@@ -47,7 +47,7 @@ function mountConversation() {
   let taskTimer=0;
   const tasks = mountTaskSignals(scheduleTaskScan);
   const liveBlock = '[data-live-response-surface] :is(p,li,pre,h1,h2,h3), [data-response-update-host]';
-  const watchFor = composerSel + ', ' + titlebarSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers;
+  const watchFor = composerSel + ', ' + titlebarSel + ', [data-user-message-bubble], [data-app-shell-main-surface], [data-live-response-surface], ' + taskMarkers + ',' + taskKeyNode;
   const active = new Set();
   const resize = new ResizeObserver(scheduleScan);
   const observed = new Set();
@@ -187,6 +187,7 @@ function mountConversation() {
     if(!scrolled)return;
     settle.cancel();
     clearTimeout(taskTimer);taskTimer=0;
+    if(inChat)controls.turnChanged();
     scrolled=false;
     // A pending task may have ended while the window lost focus. Finish
     // reconciliation even when the decorative renderers must stay paused.
@@ -386,6 +387,13 @@ function mountConversation() {
     if (disposed || !config.enabled) return;
     let count = 0;
     for (const change of changes) {
+      if(change.attributeName==='data-app-action-sidebar-thread-selected'){
+        controls.turnChanged();
+        continue;
+      }
+      // A recycled list can remove the selected row without changing its
+      // attributes. Check cached references only, never scan the sidebar.
+      if(change.removedNodes.length)controls.checkView();
       // Virtualized navigation rows never contain a conversation surface.
       if (change.target.closest?.(sidebarSurface)) continue;
       // Cached pages reconcile when activated. Their background task traffic
@@ -403,6 +411,7 @@ function mountConversation() {
         continue;
       }
       if (change.type === 'attributes') {
+        if(['data-content-search-turn-key','data-turn-id','data-app-shell-active-page'].includes(change.attributeName))controls.turnChanged();
         if(change.attributeName==='data-app-shell-active-page'){
           endScroll();
           historyWindow.dirty();
@@ -427,6 +436,7 @@ function mountConversation() {
       for (const el of change.addedNodes) {
         if (el.nodeType !== 1 || el.matches('canvas,.cp-smooth-caret,.cp-atmosphere,#codex-prism-mascot-host') || el.closest('#codex-prism-mascot-host')) continue;
         if (el.matches(watchFor) || el.querySelector(watchFor)) {
+          if(el.matches(taskKeyNode) || (!composer?.contains(el) && el.querySelector(taskKeyNode)))controls.turnChanged();
           if (el.matches(titlebarSel) || el.querySelector(titlebarSel)) dock?.schedulePosition();
           if(config.longChat && (el.hasAttribute('data-turn-transcript') || el.querySelector('[data-turn-transcript]')))historyWindow.dirty();
           if(el.matches('[data-user-message-bubble]') || el.querySelector('[data-user-message-bubble]')) rimDirty=true;
@@ -441,7 +451,7 @@ function mountConversation() {
     }
   });
   const observe=()=>observer.observe(host, {childList:true,subtree:true,attributes:true,
-    attributeFilter:['data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status',
+    attributeFilter:['data-app-action-sidebar-thread-selected','data-app-shell-active-page','aria-label','data-composer-placement','data-stop-response','data-turn-status',
       'data-final-response','data-turn-error','data-response-error','data-tool-kind','data-test-status','data-changed-file-count',
       'data-approval-pending','data-approval-request','data-approval-prompt','data-content-search-turn-key','data-turn-id']});
   observe();

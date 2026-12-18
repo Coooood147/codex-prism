@@ -19,6 +19,9 @@ test('older settings preserve the linked image and do not turn on a wallpaper', 
   assert.equal(cfg.mascot.species,'whale');
   assert.equal(cfg.mascot.size,'sm');
   assert.equal(cfg.mascot.group,'pair');
+  assert.equal(cfg.hideNativeRing,false);
+  assert.equal(normalizeConfig({hideNativeRing:true}).hideNativeRing,true);
+  assert.equal(normalizeConfig({hideNativeRing:'true'}).hideNativeRing,false);
   assert.equal(cfg.cacheScope,'session');
   assert.equal(normalizeConfig({cacheScope:'request'}).cacheScope,'request');
   assert.equal(normalizeConfig({cacheScope:'invalid'}).cacheScope,'session');

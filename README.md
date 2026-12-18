@@ -19,6 +19,8 @@
 
 ---
 
+> See [Conversation usage](#conversation-usage) for the v0.3.7 local preview. The downloads below are for the published v0.3.6 release.
+
 ## Get v0.3.6
 
 [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Codex-Prism-v0.3.6-Windows.zip) · [Standalone drive repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Drive.cmd) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.6/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.6)
@@ -110,11 +112,16 @@ Color sampling uses a local 40 × 28 thumbnail or one decoded video frame. The r
 
 ### Conversation usage
 
-Under **Alt + Shift + P → Appearance → Conversation usage**, toggle the context capsule, cache hit rate and output speed separately. All three start enabled. The capsule sits beside the native context ring or below the controls in a narrow window.
+Open **Alt + Shift + P → Appearance → Conversation usage**. Each switch works independently. The three metrics start on. **Hide native context ring** starts off.
 
-Context follows the ring's used percentage. Cache defaults to **Session**, dividing cached input tokens by total input tokens across the current conversation. Select **Latest request** for the most recent call. Hover or focus Cache to compare both percentages and exact token counts. Press Esc to dismiss.
+- **Context capsule** follows the used percentage on the Codex ring. If the ring is unavailable and Prism can verify the current turn, it estimates usage by dividing the latest request's token count by the model's context capacity. The capsule moves below the controls in narrow windows.
+- **Cache hit rate** defaults to **Session**, the ratio of cached input tokens to all input tokens in the conversation. Choose **Latest request** for the latest call. Hover or focus Cache to compare both rates and their token counts. Press Esc to dismiss.
+- **Output speed · TPS** divides the increase in cumulative output tokens by the seconds between two reports in the same turn, including tools and waits.
+- **Hide native context ring** keeps the Codex ring hidden even if you disable the capsule. Hover Context on the capsule for the native tooltip when Codex still supplies the control.
 
-TPS divides the increase in cumulative output tokens by the seconds between two usage reports in the same turn, including tools and waits. A dash indicates missing or insufficient samples. The display uses numeric reports already delivered to this window and matches them to the active conversation. It keeps samples in memory, reads no chat text or session files, and makes no additional requests.
+When you start a turn, return to a conversation or wake a window, the capsule can show the conversation's last valid readings until new data arrives. This works in detached windows too. A dash marks a missing reading when there is no sample or Prism cannot verify which conversation owns it.
+
+The capsule uses numeric reports already delivered to the window and identifiers in the interface. Each window holds up to 256 sets of readings in memory, keyed by host and conversation. Reloading the window clears them. Prism reads no chat text or session files and makes no extra requests for these metrics.
 
 ## Task feedback and rendering
 

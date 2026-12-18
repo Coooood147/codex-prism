@@ -12,6 +12,9 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-18 (v0.3.7) Incorporated LHN-xiao-hai-tun's usage capsule
+    improvements (PR #10), scoped readings by conversation and host,
+    and added an independent native ring preference.
   - 2026-12-18 (v0.3.6) Codex Prism adapted the smooth caret to the
     empty editor line and restored pet canvases before window focus.
     Added an opt-in local usage heatmap, draft-aware task feedback,

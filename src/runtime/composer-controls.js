@@ -7,45 +7,80 @@ const menuTarget=menuTrigger+','+menuSurface+',[data-model-picker-view-toggle],[
 // Only consume usage counters already delivered to this window. Do not read
 // transcripts or request session history. No timer, network, or host writes.
 function mountUsageCapsule(schedule) {
-  let box, bar, fields, anchor, listener=false, flags='', sample=null, owner=null;
+  let box, bar, fields, anchor, listener=false, flags='', sample=null, renderMeter=null;
+  let view=null, displayed=null, relayed=null;
+  // Keep numeric readings in this window only. A UUID on the active page
+  // can identify a detached chat even when it has no selected sidebar row.
+  const history=new Map();
+  function remember(thread,reading){
+    history.delete(thread);
+    history.set(thread,reading);
+    if(history.size>256)history.delete(history.keys().next().value);
+  }
+  const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
-  const identity=new MutationObserver(()=>{
-    if(owner && !owns(owner)){reset();schedule();}
-  });
+  const identity=new MutationObserver(invalidate);
+  const currentPage=()=>taskPage(box,box?.closest('main') || box?.parentElement);
+  function invalidate(){
+    view=null;
+    if(listener)schedule();
+  }
+  function checkView(){
+    if(view && (view.node?.isConnected===false || view.row?.isConnected===false))invalidate();
+  }
   function reset(){
     closeDetails();
     identity.disconnect();
-    sample=owner=null;
-    // Never keep another thread's counters visible while layout is deferred.
-    for(const field of [fields?.cache,fields?.speed]){
-      if(field && field.textContent!=='—')field.textContent='—';
+    sample=view=displayed=null;
+    for(const field of Object.values(fields||{})){
+      if(field.textContent!=='—')field.textContent='—';
     }
   }
-  const currentPage=()=>taskPage(box,box?.closest('main') || box?.parentElement);
-  function owns(ref){
-    if(!ref.node.isConnected || ref.page!==currentPage() || inactiveSurface(ref.node))return false;
-    if(ref.key)return ref.page.contains(ref.node) && taskKey(ref.node)===ref.key;
-    return ref.node.matches(taskRow) && rowThread(ref.node)===ref.thread;
-  }
-  function resolve(host,id,turn){
+  // Read the latest visible key once for the whole capsule, never per field
+  // or tooltip. A synchronous host report can precede observer delivery.
+  function locate(){
+    identity.disconnect();
     const page=currentPage();
-    if(!page || inactiveSurface(box))return null;
-    // The sidebar can still select A when B is already on screen. A visible
-    // turn wins. Never accept a row-only match against contradictory evidence.
+    if(!page || inactiveSurface(box))return view=null;
     const nodes=page.querySelectorAll(taskKeyNode);
-    const thread=taskThread(host,id);
+    let node=null;
     for(let i=nodes.length-1;i>=0;i--){
-      const node=nodes[i];
-      if(inactiveSurface(node))continue;
-      if(taskKey(node)!==turn)return null;
-      if(!taskUUID(turn)){
-        const selected=rowThread(selectedTaskRow(box));
-        if(selected && selected!==thread)return null;
-      }
-      return {page,node,key:turn,thread};
+      if(!inactiveSurface(nodes[i])){node=nodes[i];break;}
     }
     const row=selectedTaskRow(box);
-    return row && rowThread(row)===thread ? {page,node:row,thread} : null;
+    if(row)identity.observe(row,{attributes:true,attributeFilter:['data-app-action-sidebar-thread-id',
+      'data-app-action-sidebar-thread-selected','data-app-action-sidebar-thread-host-id']});
+    const key=taskKey(node)||'';
+    return view={page,node,key,row,thread:rowThread(row),uuid:taskUUID(key)};
+  }
+  function accepts(v,thread,turn){
+    if(!v)return false;
+    if(!v.key)return v.thread===thread;
+    return v.key===turn && (v.uuid || !v.thread || v.thread===thread);
+  }
+  function retained(v){
+    if(!v?.uuid)return null;
+    const matches=entry=>entry && (entry.turn===v.key || entry.nextTurn===v.key);
+    if(v.thread){
+      const entry=history.get(v.thread);
+      return matches(entry)?entry:null;
+    }
+    let found=null;
+    for(const entry of history.values()){
+      if(!matches(entry))continue;
+      if(found)return null; // Ambiguous across hosts.
+      found=entry;
+    }
+    return found;
+  }
+  function reading(){
+    if(!listener || (!sample && !history.size))return displayed=null;
+    const v=view||locate();
+    if(sample && (sample.page!==v?.page || sample.node!==v?.node ||
+        !accepts(v,sample.thread,sample.turn)))sample=null;
+    const next=sample || retained(v);
+    if(displayed && displayed.thread!==next?.thread)closeDetails();
+    return displayed=next;
   }
   function cacheData(counts){
     if(!config.cacheHitRate)return null;
@@ -90,7 +125,7 @@ function mountUsageCapsule(schedule) {
   function updateDetails(){
     if(!details)return;
     for(const [scope,row] of Object.entries(details.rows)){
-      const data=sample?.[scope];
+      const data=displayed?.[scope];
       row.value.textContent=format(data?.rate);
       row.tokens.textContent=data ? data.cached.toLocaleString('en-US')+' / '+data.input.toLocaleString('en-US') : '— / —';
       row.fill.style.width=(data?.rate??0)+'%';
@@ -141,69 +176,90 @@ function mountUsageCapsule(schedule) {
     const {threadId:id,turnId,turn,tokenUsage}=msg.params||{};
     const key=turnId || turn?.id;
     if(![id,key].every(s=>typeof s==='string' && /^[\w-]{1,100}$/.test(s)))return;
-    if(msg.method==='turn/started' && sample?.thread===id && owner?.thread===taskThread(msg.hostId,id) && owns(owner)){
-      // The session survives a new turn. Its request and timing baseline do not.
-      sample={thread:id,turn:key,session:sample.session,request:null,total:null,speed:null};
-      schedule();return;
-    }
-    const ref=resolve(msg.hostId,id,key);
-    if(!ref)return;
+    const thread=taskThread(msg.hostId,id);
+    const saved=history.get(thread);
     if(msg.method==='turn/started'){
-      reset();schedule();return;
+      // A start can precede React committing the new turn. Do not move the
+      // timing baseline, or show another thread's readings, on this hint.
+      if(saved && taskUUID(key)){
+        saved.nextTurn=key;
+        if(!view || view.key===key)invalidate();
+      }
+      return;
+    }
+    const before=view, v=locate();
+    if(!accepts(v,thread,key)){
+      if(before?.node!==v?.node || before?.key!==v?.key || before?.thread!==v?.thread)schedule();
+      return;
     }
     // The host supplies an inclusive cumulative total. Never add snapshots
     // or average percentages across requests of different sizes.
     const session=cacheData(tokenUsage?.total), request=cacheData(tokenUsage?.last);
     const total=tokenUsage?.total?.outputTokens;
     const count=v=>Number.isSafeInteger(v) && v>=0;
+    // The native context ring may be turned off; derive the same percentage
+    // from the latest request's token usage and the reported context window.
+    let context=null;
+    const capacity=tokenUsage?.modelContextWindow;
+    const last=tokenUsage?.last;
+    const used=count(last?.totalTokens) ? last.totalTokens :
+      count(last?.inputTokens) && count(last?.outputTokens) ? last.inputTokens+last.outputTokens : null;
+    if(config.contextCapsule && count(capacity) && capacity>0 && count(used))context=Math.min(100,used/capacity*100);
     let at=performance.now();
-    const prev=sample?.turn===key && sample.thread===id ? sample : null;
+    const prev=sample?.turn===key && sample.thread===thread && sample.page===v.page && sample.node===v.node ? sample : null;
     let speed=null;
     if(config.outputTps && count(total) && count(prev?.total)){
       const elapsed=at-prev.at;
       // A cache-only update must not restart the output timer.
-      if(total===prev.total){at=prev.at;speed=prev.speed;}
+      if(total===prev.total){at=prev.at;if(v.uuid)speed=prev.speed;}
       // Bursts during reconnect are not meaningful timing samples.
       if(total>prev.total && elapsed>=250)speed=(total-prev.total)*1000/elapsed;
     }
-    if(owner?.node!==ref.node){
-      identity.disconnect();
-      identity.observe(ref.node,{attributes:true,attributeFilter:['data-app-action-sidebar-thread-id',
-          'data-app-action-sidebar-thread-selected','data-app-action-sidebar-thread-host-id','data-content-search-turn-key','data-turn-id']});
+    // Only an exact, visible UUID permits borrowing earlier readings.
+    // An ambiguous row/short ID can supply fresh counters but no history.
+    const prior=v.uuid?saved:null;
+    const data={thread,turn:key,session:keepCache(session,prior?.session),
+      request:keepCache(request,prior?.request),speed:speed??prior?.speed??null,
+      context:v.uuid ? context??prior?.context??null : null};
+    if(v.uuid || (!taskUUID(saved?.turn) && (session?.rate!=null || request?.rate!=null || speed!=null))){
+      remember(thread,data);
     }
-    owner=ref;
-    sample={thread:id,turn:key,session,request,speed,total:config.outputTps?total:null,at};
+    sample={...data,page:v.page,node:v.node,total:config.outputTps?total:null,at};
     schedule();
   }
   function unmount(){
+    endRelay();
     closeDetails();
     size.disconnect();
     bar?.remove();
-    bar=fields=anchor=null;
+    bar=fields=anchor=renderMeter=null;
   }
   function visibility(){
     if(doc.hidden)reset();
-    else schedule();
+    else invalidate();
   }
   function release(){
     if(listener)win.removeEventListener('message',onUsage);
     doc.removeEventListener('visibilitychange',visibility);
     listener=false;
+    if(disposed || !config.enabled)history.clear();
     reset();unmount();box=null;flags='';
   }
   function apply(next){
-    const options=[config.contextCapsule,config.cacheHitRate,config.cacheScope,config.outputTps,config.language,de.lang].join('/');
+    const options=[config.hideNativeRing,config.contextCapsule,config.cacheHitRate,config.cacheScope,config.outputTps,config.language,de.lang].join('/');
     if(box===next && flags===options){
-      if(owner && !owns(owner)){reset();schedule();}
+      if(view && view.page!==currentPage())invalidate();
+      else checkView();
       return;
     }
     if(box!==next)release();
     else unmount();
     box=next;flags=options;
     if(!box)return;
+    const needed=config.cacheHitRate || config.outputTps || config.contextCapsule;
+    if(!needed)history.clear();
     if(!config.outputTps && sample){sample.total=null;sample.speed=null;}
     if(!config.cacheHitRate && sample)sample.session=sample.request=null;
-    const needed=config.cacheHitRate || config.outputTps;
     if(needed!==listener){
       listener=needed;
       if(needed){
@@ -216,6 +272,17 @@ function mountUsageCapsule(schedule) {
       }
     }
     schedule();
+  }
+  function relay(el,type){
+    const r=el.getBoundingClientRect();
+    el.dispatchEvent(new PointerEvent(type,{bubbles:type!=='pointerleave',cancelable:true,pointerType:'mouse',
+      clientX:r.x+r.width/2,clientY:r.y+r.height/2}));
+  }
+  function endRelay(){
+    if(!relayed)return;
+    const el=relayed;
+    relayed=null;
+    relay(el,'pointerout');relay(el,'pointerleave');
   }
   function build(){
     fields={};
@@ -230,30 +297,41 @@ function mountUsageCapsule(schedule) {
       else part.title=hint;
       fields[name]=value;
       bar.append(part);
+      return part;
     };
     if(config.cacheHitRate)add('cache',text('缓存','Cache'));
     if(config.outputTps)add('speed','TPS',text(
       '最近两次用量回报之间的平均输出速度，含等待时间','Output tokens per second between the latest two reports, including waits'),true);
-    if(config.contextCapsule)add('context',text('上下文','Context'),text('当前上下文用量','Current context usage'));
+    if(config.contextCapsule){
+      const chip=add('context',text('上下文','Context'),text('当前上下文用量','Current context usage'));
+      // Keep the native tooltip available without an invisible hit target.
+      chip.addEventListener('pointerenter',()=>{
+        if(!renderMeter?.isConnected)return;
+        chip.removeAttribute('title');
+        relayed=renderMeter;
+        relay(renderMeter,'pointerover');relay(renderMeter,'pointermove');
+      });
+      chip.addEventListener('pointerleave',endRelay);
+    }
     box.append(bar);
     size.observe(bar);
   }
   function render(meter,model,percent,band){
     if(!box || !(config.contextCapsule || config.cacheHitRate || config.outputTps))return;
-    if(!meter && ((!model && !sample) || !box.closest('[data-composer-placement="thread"],[data-thread-scroll-footer],[data-thread-find-composer]'))){
+    if(!meter && ((!model && !displayed) || !box.closest('[data-composer-placement="thread"],[data-thread-scroll-footer],[data-thread-find-composer]'))){
       unmount();return;
     }
-    if(owner && !owns(owner))reset();
     if(!bar?.isConnected){unmount();build();}
+    if(renderMeter!==meter)endRelay();
+    renderMeter=meter||null;
     const put=(field,value)=>{
       if(field && field.textContent!==value)field.textContent=value;
     };
     put(fields.context,format(percent));
-    put(fields.cache,format(sample?.[config.cacheScope]?.rate));
-    const rate=sample?.speed;
+    put(fields.cache,format(displayed?.[config.cacheScope]?.rate));
+    const rate=displayed?.speed;
     put(fields.speed,rate==null?'—':rate<0.1?'<0.1':rate.toFixed(rate<100?1:0));
     setAttr(bar,'data-cp-band',band);
-    if(fields.context)bar.style.setProperty('--cp-pct',(percent??0)+'%');
     const target=meter || model;
     if(anchor!==target){
       if(anchor)size.unobserve(anchor);
@@ -283,7 +361,7 @@ function mountUsageCapsule(schedule) {
     setAttr(bar,'data-cp-stats',inline?'inline':'row');
     updateDetails();
   }
-  return {apply,render,release};
+  return {apply,render,release,reading,invalidate,checkView};
 }
 
 function mountComposerControls(onPicker) {
@@ -329,15 +407,21 @@ function mountComposerControls(onPicker) {
       box.querySelector('[aria-label^="上下文用量"],[aria-label^="Context usage" i],[data-context-usage]');
     if (meter!==trigger) {
       meter?.removeAttribute('data-cp-context');
+      meter?.removeAttribute('data-cp-context-source');
       meter=trigger;
     }
     const label=meter?.getAttribute('aria-label') || '';
     const percentage=label.match(/(\d{1,3}(?:[.,]\d+)?)\s*[%％]/);
-    const usage=percentage ? Math.min(100,Number(percentage[1].replace(',','.'))) : null;
+    let usage=percentage ? Math.min(100,Number(percentage[1].replace(',','.'))) : null;
+    const data=usageBar.reading();
+    if(usage==null && config.contextCapsule)usage=data?.context??null;
     const band=usage>=92?'high':usage>=80?'near':'normal';
-    if (meter) setAttr(meter,'data-cp-context',band);
+    if (meter) {
+      setAttr(meter,'data-cp-context',band);
+      setAttr(meter,'data-cp-context-source',config.hideNativeRing?'prism':null);
+    }
     usageBar.render(meter,model,usage,band);
-    const current=usage==null ? null : (meter.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
+    const current=usage==null || !meter ? null : (meter.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean)
       .map(id=>doc.getElementById(id)).find(n=>n?.matches('[role="tooltip"]:not([hidden])')) || null;
     // Read expansion from the current box so dismissed or replaced triggers
     // (including keyboard-opened permissions) cannot leave the optics on hold.
@@ -470,6 +554,7 @@ function mountComposerControls(onPicker) {
     changes.disconnect();resize.disconnect();
     box?.removeEventListener('focusin',focus);
     meter?.removeAttribute('data-cp-context');
+    meter?.removeAttribute('data-cp-context-source');
     clearRail();unmarkTip();
     box=meter=strip=null;expanded=false;
   }
@@ -485,7 +570,7 @@ function mountComposerControls(onPicker) {
     box.addEventListener('focusin',focus);
     update();
   }
-  return {apply,scrollHold,destroy:release};
+  return {apply,scrollHold,destroy:release,turnChanged:usageBar.invalidate,checkView:usageBar.checkView};
 }
 
 // Opt-in, renderer-only calendar. Only [tokens, session visits] per local
