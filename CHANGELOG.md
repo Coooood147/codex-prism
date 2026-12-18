@@ -1,15 +1,60 @@
 # 更新日志 · Changelog
 
-## v0.3.7 · 本地体验版 / Unreleased
+## [v0.3.7](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.7) · 2026-12-19
 
-感谢 [@LHN-xiao-hai-tun 提交的 PR #10](https://github.com/XiGuaOhh/codex-prism/pull/10)，改进了用量胶囊的数值保留、上下文估算、悬停详情和间距。
+开始新一轮、切回会话或唤醒窗口时，用量胶囊可以继续显示当前会话上次的有效读数。Codex 原生圆环默认保留，想只用胶囊时可单独隐藏圆环。
 
-- 开始新一轮、切回会话或唤醒窗口时，可沿用该会话上次的有效读数。独立窗口无需侧栏也能恢复。会话归属不明确时不复用历史值，缓存详情与胶囊同步切换。
-- 在「外观 → 对话用量」独立控制「隐藏原生上下文圆环」，默认关闭。隐藏后原位置不会拦截点击。Codex 提供原生详情时，可从胶囊的「上下文」查看。
-- 优先采用原生上下文比例，缺少圆环时可根据当前轮次用量估算。长对话中的三个指标和缓存详情共用一次轮次查询。
-- 支持从 v0.2.0 至 v0.3.6 热更新，保留原有配置和壁纸。此体验版尚未发布。
+### 对话用量
 
-Thanks to [@LHN-xiao-hai-tun](https://github.com/XiGuaOhh/codex-prism/pull/10) for the capsule improvements. Prism can restore readings in the correct conversation, including detached windows, and estimate context usage when the ring is unavailable. The native ring stays visible by default and has its own switch. The capsule and its details share one lookup for the visible turn.
+- **会话隔离**　上下文、缓存命中率和 TPS 按主机及会话分别保留。独立窗口没有侧栏也能恢复。无法确认读数归属时显示「—」，避免借用其他对话的数据。悬停「缓存」可对照会话累计和本次请求。
+- **原生圆环**　按 **Alt + Shift + P → 外观 → 对话用量**，打开「隐藏原生上下文圆环」。这个开关与「上下文胶囊」相互独立。隐藏后原位置不会拦截点击，Codex 仍提供原生控件时，悬停胶囊上的「上下文」可以查看详情。
+- **上下文估算**　优先采用原生圆环的读数。没有圆环时，根据能确认所属轮次的最近一次请求用量和模型上下文容量估算。
+- **性能与隐私**　三个指标与悬停详情共用一次轮次查询。胶囊只在当前窗口内存中保留最近读数，重载后重新采样。不读取聊天正文或会话文件，不增加网络请求。
+
+### 已安装 v0.2.0 至 v0.3.6
+
+按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.7** 并确认。已热更新过的用户也可直接升级，无需逐版安装或手动下载 JSON。签名界面包会更新主窗口和独立窗口，保留原后台、设置和壁纸。
+
+面板支持一次离线回退。如果面板打不开，可在原安装目录运行 `npm.cmd run update:reset` 备份更新缓存并恢复自带界面。
+
+### 首次安装或完整升级
+
+下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/Codex-Prism-v0.3.7-Windows.zip)（[SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/SHA256SUMS.txt)）。适用于 Windows 商店版 Codex Desktop，需要 Node.js 22 或更高版本。解压到长期保留的新目录，在包含 `package.json` 的目录打开 PowerShell，依次运行以下命令。无需先卸载。
+
+```powershell
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+**使用 Git 升级**　以下命令适用于原仓库的 `main` 分支，且 `git status --short` 没有输出。有本地改动请保留原目录并使用完整包。任一步骤失败时请停止后续操作。
+
+```powershell
+git fetch origin tag v0.3.7
+npm.cmd run stop
+git merge --ff-only v0.3.7
+npm.cmd run install:codex
+npm.cmd run status
+```
+
+从开始菜单打开 **Codex (Prism)**，按 **Alt + Shift + P → 系统** 确认版本。保留新安装目录，不要从旧目录再次卸载。
+
+**开始菜单图标变成白纸**　可单独下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。无需重装或使用管理员权限。
+
+**商店版 Codex 安装在其他盘**　如果旧版 Prism 一直等待连接，可完整升级或使用 [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/Repair-Prism-Drive.cmd)。界面热更新保留原后台，不会改动 Windows 启动文件。
+
+### English
+
+The capsule can restore context, cache hit rate and TPS for the active conversation after a new turn, a chat switch or sleep. Detached windows work without a sidebar. The native ring stays visible by default. To hide it independently, open **Alt + Shift + P → Appearance → Conversation usage → Hide native context ring**. Hover Context for native details when available. If the ring is absent, Prism can estimate context usage from the latest verified report.
+
+**On v0.2.0 through v0.3.6**, open **Alt + Shift + P → System → Live UI updates → Check for updates**. Choose **Install v0.3.7** and confirm. This works after earlier live updates, preserves your service, settings and wallpapers, and supports one offline rollback.
+
+For a new installation, download the [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/Codex-Prism-v0.3.7-Windows.zip) and follow the [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.7/README.md). A [standalone icon repair tool](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.7/Repair-Prism-Icon.cmd) is also available.
+
+### 贡献者 · Contributors
+
+感谢 [@LHN-xiao-hai-tun](https://github.com/LHN-xiao-hai-tun) 在 [PR #10](https://github.com/XiGuaOhh/codex-prism/pull/10) 中改进用量保留、上下文估算、悬停详情和胶囊间距。Thanks to @LHN-xiao-hai-tun for the usage capsule improvements in #10.
+
+[中文使用说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.7/README.zh-CN.md) · [English guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.7/README.md) · [对比 v0.3.6](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.6...v0.3.7)
 
 ## [v0.3.6](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.6) · 2026-12-18
 
