@@ -873,6 +873,12 @@ test('Usage capsule replaces the native ring, derives context from token reports
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#ring')).opacity==='0');
   assert.deepEqual(await ringStyle(),{source:'prism',opacity:'0'});
   assert.equal(await page.locator('.cp-usage-context b').innerText(),'63%');
+  const TURN='99999999-9999-9999-9999-999999999999';
+  await page.evaluate(turn=>{
+    const node=document.createElement('div');
+    node.dataset.contentSearchTurnKey=turn;
+    document.querySelector('main').append(node);
+  },TURN);
 
   // Turning the Prism context chip off restores the native ring; turning it on hides the ring again.
   await page.keyboard.press('Alt+Shift+p');
@@ -900,7 +906,7 @@ test('Usage capsule replaces the native ring, derives context from token reports
   await page.evaluate(()=>{
     window.__tick=1000;
     Object.defineProperty(performance,'now',{configurable:true,value:()=>window.__tick});
-    report({total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
+    report({key:'99999999-9999-9999-9999-999999999999',total:100,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:400});
   });
   await page.waitForFunction(()=>document.querySelector('.cp-usage-context b')?.textContent==='63%');
   await page.evaluate(()=>document.querySelector('#ring').remove());
@@ -908,13 +914,13 @@ test('Usage capsule replaces the native ring, derives context from token reports
   assert.deepEqual(await values(),['76%','—','40%']);
   await page.evaluate(()=>{
     window.__tick=2000;
-    report({total:160,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:450});
+    report({key:'99999999-9999-9999-9999-999999999999',total:160,input:400,cached:300,sessionInput:1000,sessionCached:760,contextWindow:1000,lastTotal:450});
   });
   await page.waitForFunction(()=>document.querySelector('.cp-usage-speed b')?.textContent==='60.0');
   assert.deepEqual(await values(),['76%','60.0','45%']);
 
   // A new turn keeps the last known values instead of flashing back to dashes.
-  await page.evaluate(()=>report({method:'turn/started',key:'b'}));
+  await page.evaluate(()=>report({method:'turn/started',key:'99999999-9999-9999-9999-999999999999'}));
   await page.waitForTimeout(75);
   assert.deepEqual(await values(),['76%','60.0','45%']);
 
@@ -990,6 +996,19 @@ test('Usage capsule rejects retained values for a mismatched non-UUID turn and r
   page.setDefaultTimeout(3000);
   await page.evaluate(()=>report({input:400,cached:300,sessionInput:1000,sessionCached:760}));
   await page.waitForFunction(()=>document.querySelector('.cp-usage-cache b').textContent==='76%');
+  // No visible keyed turn: the retained values cannot be tied to the composer and stay suppressed.
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(100);
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForSelector('.cp-usage',{timeout:3000});
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.cp-usage-cache b').innerText(),'—');
   // Visible non-UUID turn key reused from another chat while the sidebar still
   // selects thread one: key equality alone must not reuse thread one's values.
   await page.evaluate(()=>{

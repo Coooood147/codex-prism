@@ -23,7 +23,7 @@ function mountUsageCapsule(schedule) {
     if(!saved)return null;
     // The sidebar can still mark A selected while thread B is rendered. Only
     // reuse A's retained values when a visible UUID turn confirms the history
-    // entry (or no keyed turn is visible).
+    // entry; without that evidence the composer cannot be tied to the thread.
     const page=currentPage();
     if(!page||inactiveSurface(box))return null;
     const nodes=page.querySelectorAll(taskKeyNode);
@@ -35,7 +35,7 @@ function mountUsageCapsule(schedule) {
       // thread identity.
       return taskUUID(key) && saved.turn===key?saved:null;
     }
-    return saved;
+    return null;
   }
   const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
