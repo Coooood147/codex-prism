@@ -3780,6 +3780,34 @@ test('Full install drops pending preferences on reset in either storage and host
   }
 });
 
+for (const placement of ['home','thread']) {
+  test('Single-line '+placement+' keeps the smooth caret centered despite forced child height',async t=>{
+    const markup=html.replace('data-composer-placement="thread"','data-composer-placement="'+placement+'"')
+      .replace('data-composer-surface-variant="default"','data-composer-surface-variant="default" data-composer-layout="single-line"')
+      .replace('data-composer-input-layout data-rich-text-layout class','data-composer-input-layout="single-line" data-rich-text-layout="single-line" class')
+      .replace('<p><br></p>','<p class="placeholder" data-placeholder="询问 ChatGPT"><br class="ProseMirror-trailingBreak"></p>')
+      .replace('</style>',`
+        [data-composer-surface-variant]{min-height:0;height:44px;padding:0;display:flex;align-items:center}
+        [data-rich-text-layout]{width:100%;display:flex;height:20px}
+        [data-composer-placement="thread"] [data-rich-text-layout]{height:36px}
+        [data-composer-placement="thread"] [data-rich-text-layout]>*{padding-block:8px}
+        [data-rich-text-layout]>*{flex:1;height:100%!important;min-height:0!important;overflow:hidden}
+        .ProseMirror p{position:relative}
+        .placeholder::before{content:attr(data-placeholder);position:absolute;inset:0 0 auto}
+      </style>`);
+    const page=await fixture(t,{motionLevel:'ultra',smoothCaret:true},markup);
+    await page.locator('.ProseMirror').click();
+    await page.waitForSelector('[data-codex-prism-caret-visible]',{timeout:2400});
+    await caret(page);
+    const geometry=await page.evaluate(()=>{
+      const line=document.querySelector('.ProseMirror p').getBoundingClientRect();
+      const mark=document.querySelector('[data-codex-prism-caret-visible]').getBoundingClientRect();
+      return [line.height,mark.height,mark.top-line.top,line.bottom-mark.bottom];
+    });
+    assert.deepEqual(geometry,[20,14,3,3]);
+  });
+}
+
 test('Smooth caret follows the empty single-line placeholder, not the wrapper or toolbar height',async t=>{
   const markup=html.replace('data-rich-text-layout class','data-rich-text-layout="single-line" class')
     .replace('data-composer-surface-variant="default"','data-composer-surface-variant="default" data-composer-layout="single-line"')

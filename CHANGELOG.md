@@ -1,5 +1,22 @@
 # 更新日志 · Changelog
 
+## [v0.3.8](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.8) · 2026-12-19
+
+修复了 [Issue #5](https://github.com/XiGuaOhh/codex-prism/issues/5) 中单行输入框的平滑光标偏长、偏下问题。首页和会话底部的光标现在都按文字行居中。感谢 @Swimming520 提供对比截图并复测。
+
+### 如何更新
+
+- **已安装 v0.2.0 至 v0.3.7**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.8**。保留原后台、设置和壁纸，支持一次离线回退。
+- **首次安装**　下载 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.8/Codex-Prism-v0.3.8-Windows.zip)，按[中文说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.8/README.zh-CN.md)安装。
+
+### English
+
+Fixed a tall, low smooth caret in empty single-line composers on the home screen and at the bottom of conversations. Thanks to @Swimming520 for the comparison screenshots and follow-up testing.
+
+On v0.2.0 through v0.3.7, use **Alt + Shift + P → System → Live UI updates → Check for updates → Install v0.3.8**. Settings and wallpapers are preserved. For a first installation, follow the [Windows guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.8/README.md).
+
+[SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.8/SHA256SUMS.txt) · [对比 v0.3.7 / Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.7...v0.3.8)
+
 ## [v0.3.7](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.7) · 2026-12-19
 
 开始新一轮、切回会话或唤醒窗口时，用量胶囊可以继续显示当前会话上次的有效读数。Codex 原生圆环默认保留，想只用胶囊时可单独隐藏圆环。
