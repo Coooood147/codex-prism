@@ -195,7 +195,8 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
   position:absolute; inset:calc(var(--codex-prism-blur)*-2);
   width:calc(100% + var(--codex-prism-blur)*4); height:calc(100% + var(--codex-prism-blur)*4);
   max-width:none; object-fit:var(--codex-prism-fit); object-position:var(--codex-prism-pos);
-  filter:blur(var(--codex-prism-blur));
+  /* A zero-radius filter can still cost a full-surface pass. */
+  #codex-prism-wallpaper-layer:not([data-sharp]) & { filter:blur(var(--codex-prism-blur)); }
 }
 .cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
 html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
