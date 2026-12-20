@@ -522,6 +522,63 @@ test('Linux wallpaper feathers the menu, clipped transcript, sidebar and footer 
   assert.equal(await style('.host-footer','backdropFilter','::before'),'none');
 });
 
+test('Linux scrolling text fades out before the editor without a full-width wallpaper filter',async t=>{
+  // The desktop editor is an absolute sibling of the long scrolling column.
+  // A static footer over wallpaper alone cannot expose text leaking through it.
+  const markup=html.replace('<html ','<html data-codex-os="linux" ').replace('</style>',`
+    [data-app-action-timeline-scroll]{height:100%;overflow:auto;padding-top:32px;scrollbar-width:none}
+    .column{display:flex;flex-direction:column;overflow:clip;min-height:100%}
+    article{height:5600px;margin-left:84px;width:40px;background:black}
+    .spacer{height:114px}
+    #codex-prism-wallpaper-layer{background:#ffdded!important}
+    #codex-prism-wallpaper-layer>*{visibility:hidden}
+  </style>`).replace('<div class="host-footer">',`
+    <div class="column"><article data-thread-user-message-navigation-content></article><div class="spacer"></div></div>
+    <div class="host-footer">`);
+  const cfg={wallpaper:{enabled:true,scene:'aurora',dim:0,panelAlpha:0,convOverlay:0},
+    themeMode:'light',intensity:0,motionLevel:'off',mascot:{enabled:false},reduceCodexMotion:false};
+  const page=await fixture(t,cfg,markup);
+  page.setDefaultTimeout(4000);
+  await page.setViewportSize({width:1180,height:620});
+  const scroll=page.locator('[data-app-action-timeline-scroll]'),column=page.locator('.column');
+  await page.waitForSelector('[data-cp-thread-fade]');
+  const measure=async top=>{
+    await scroll.evaluate((s,t)=>{s.scrollTop=t;},top);
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    const y=(await page.locator('.host-footer').boundingBox()).y;
+    const png=await page.screenshot({clip:{x:368,y:y-52,width:144,height:52}});
+    const values=await page.evaluate(async src=>{
+      const image=new Image();
+      image.src='data:image/png;base64,'+src;
+      await image.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(image,0,0);
+      const channel=x=>Array.from(ctx.getImageData(x,0,1,52).data).filter((_,i)=>i%4===0);
+      const ink=channel(4),paper=channel(132);
+      const step=a=>Math.max(...a.slice(1).map((v,i)=>Math.abs(v-a[i])));
+      return {start:ink[6],mid:ink[32],end:ink[50],textJump:step(ink),paperJump:step(paper)};
+    },png.toString('base64'));
+    assert.ok(values.start<12 && values.mid>60 && values.mid<195 && values.end>228,JSON.stringify(values));
+    assert.ok(values.textJump<22 && values.paperJump<4,JSON.stringify(values));
+  };
+  assert.equal(await page.locator('.host-footer').evaluate(e=>getComputedStyle(e,'::before').content),'none');
+  assert.equal(await column.evaluate(c=>getComputedStyle(c,'::after').pointerEvents),'none');
+  assert.equal(await scroll.evaluate(s=>s.scrollHeight),32+5600+114);
+  await measure(0);
+  await measure(3111);
+  await page.setViewportSize({width:1180,height:544});
+  await page.locator('[data-composer-surface-variant]').evaluate(c=>c.style.minHeight='156px');
+  await page.locator('.spacer').evaluate(c=>c.style.height='172px');
+  await measure(2277);
+  await scroll.evaluate(s=>{s.scrollTop=s.scrollHeight;});
+  await page.locator('.ProseMirror').click();
+  assert.ok(await page.locator('.ProseMirror').evaluate(e=>document.activeElement===e));
+  await hostPatch(page,{...cfg,enabled:false});
+  assert.equal(await column.getAttribute('data-cp-thread-fade'),null);
+  assert.equal(await column.evaluate(c=>getComputedStyle(c).maskImage),'none');
+  assert.equal(await scroll.evaluate(s=>s.scrollHeight),32+5600+172);
+});
+
 test('composer glow has no opaque inset strips across window sizes',async t => {
   const page = await fixture(t);
   for (const width of [1920,1081]) {

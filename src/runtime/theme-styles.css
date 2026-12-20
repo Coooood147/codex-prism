@@ -520,6 +520,41 @@ html[data-codex-prism-title-style="veil"] #root [data-app-shell-frame] {
   html[data-codex-prism-title-style] { --cp-menu-opacity:1; }
 }
 
+/* Keep the mask aligned to the scrollport as the column moves. At the
+   start the column is below the top padding, at the end its bottom is
+   flush with the port. The extra overlap keeps the top edge offscreen. */
+@keyframes cp-thread-fade-position {
+  from {mask-position:0 calc(-96px - var(--cp-port-inset));}
+  to {mask-position:0 100%;}
+}
+/* A filter spanning the footer can leave a rectangular seam on wallpaper.
+   Limit the blur to the masked transcript. The editor, its controls and the
+   wallpaper are outside this backdrop root. Keep the sticky strip in the
+   existing bottom spacer so it contributes no additional scroll height. */
+@supports (animation-timeline:scroll(nearest block)) {
+  html[data-codex-os="linux"][data-codex-prism-enabled="1"]:is(
+    [data-codex-prism-wallpaper="1"],[data-codex-prism-glow="1"]
+  ) #root [data-app-action-timeline-scroll] > [data-cp-thread-fade] {
+    --cp-thread-edge:calc(100% - var(--cp-footer-height));
+    mask-image:linear-gradient(#000 calc(var(--cp-thread-edge) - 40px),#000e calc(var(--cp-thread-edge) - 30px),
+      #0008 calc(var(--cp-thread-edge) - 19px),#0002 calc(var(--cp-thread-edge) - 9px),transparent var(--cp-thread-edge));
+    mask-size:100% calc(96px + var(--cp-port-height));
+    mask-repeat:no-repeat;
+    mask-position:0 100%;
+    animation:cp-thread-fade-position linear both;
+    animation-timeline:scroll(nearest block);
+    &::after {
+      content:""; position:sticky; bottom:var(--cp-footer-height);
+      height:40px; margin-top:-40px; flex:none; pointer-events:none;
+      backdrop-filter:blur(4px);
+      mask-image:linear-gradient(transparent,#0001 20%,#0005 45%,#000c 75%,#000);
+    }
+    & ~ :has(> [data-thread-scroll-footer])::before {
+      content:none!important; backdrop-filter:none; mask-image:none;
+    }
+  }
+}
+
 /* Feather exposed edges only. A mask on the scroller itself would also
    mask the editor and stop its glass sampling the wallpaper behind it. */
 html[data-codex-os="linux"][data-codex-prism-enabled="1"] {
