@@ -158,3 +158,7 @@ export async function discoverActiveCodexEndpoint({ verifyProcessOwner = false }
 export function launchCodexViaHelperSync() {
   return runHelperSync(['-Action', 'launch'], 15000);
 }
+
+export function launchCodexForRecoverySync() {
+  return runHelperSync(['-Action', 'recovery-launch'], 15000);
+}

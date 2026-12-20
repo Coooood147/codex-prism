@@ -1,12 +1,16 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { launchCodexViaHelperSync } from '../platform/codex-env.mjs';
+import { launchCodexForRecoverySync, probeCodexPackageSync } from '../platform/codex-env.mjs';
+
+export const ARMED_RECOVERY_WINDOW_MS = 10 * 60 * 1000;
 
 async function promptForRecovery() {
   const script = `
-    $message = 'Prism cannot connect after a Codex update. Reopen Codex once after you quit from the tray? Save your work before quitting. No or a 90-second timeout skips recovery.'
     if ((Get-UICulture).TwoLetterISOLanguageName -eq 'zh') {
-      $message = 'Codex 更新后，Prism 暂时无法连接。是否在你下次从托盘退出 Codex 后自动重开一次？请先保存工作。选择“否”或 90 秒不操作将跳过本次恢复。'
+      $message = 'Codex 更新后，Prism 暂时无法连接。是否在你下次从托盘退出 Codex 后自动重开一次？请先保存工作。选择“是”后，请在 10 分钟内从托盘退出 Codex。选择“否”或 90 秒不操作将跳过本次恢复。'
+    }
+    else {
+      $message = 'Prism cannot connect after a Codex update. Reopen Codex once after you quit from the tray? Save your work first. After choosing Yes, quit Codex from the tray within 10 minutes. No or a 90-second timeout skips recovery.'
     }
     (New-Object -ComObject WScript.Shell).Popup($message, 90, 'Codex Prism', 0x124)
   `;
@@ -17,17 +21,33 @@ async function promptForRecovery() {
 }
 
 // Polling continues while the user decides. Ignore replies for an obsolete attempt.
-export function recovery(log, ask = promptForRecovery, launch = launchCodexViaHelperSync) {
+export function recovery(
+  log,
+  ask = promptForRecovery,
+  launch = launchCodexForRecoverySync,
+  probe = probeCodexPackageSync,
+  now = Date.now,
+) {
   const seen = new Set();
   let pending = null;
   return info => {
     if (!info?.ok) return;
+    if (pending?.armed && now() >= pending.expiresAt) {
+      pending = null;
+      log('Prism recovery expired');
+    }
     const key = info.bareCodexRunning && info.mainProcessCount > 0 && info.updateAttempt;
     if (!key) {
       const run = pending?.armed && info.mainProcessCount === 0 && info.activePort === 0;
       pending = null;
       if (run) {
         try {
+          const current = probe({ force: true });
+          if (!current?.ok) {
+            log('Prism recovery check unavailable');
+            return;
+          }
+          if (current.mainProcessCount > 0 || current.activePort > 0) return;
           log('Prism recovery: ' + launch().action);
         } catch (err) {
           log('Prism recovery failed: ' + err.message);
@@ -46,7 +66,8 @@ export function recovery(log, ask = promptForRecovery, launch = launchCodexViaHe
     const attempt = pending;
     ask().then(ok => {
       if (pending !== attempt) return;
-      attempt.armed = ok;
+      attempt.armed = Boolean(ok);
+      if (attempt.armed) attempt.expiresAt = now() + ARMED_RECOVERY_WINDOW_MS;
       log('Prism recovery ' + (ok ? 'armed' : 'skipped'));
     }).catch(err => log('Prism prompt failed: ' + err.message));
   };
