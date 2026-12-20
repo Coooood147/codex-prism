@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism · GPL-3.0-only · desktop renderer regressions.
@@ -4309,4 +4310,99 @@ test('Wallpaper Engine keeps local native playback when streaming is unavailable
     player.dispose();
     return [disabled===undefined,remote===undefined,reads,resumes,v.src,v.loop,stats.windowed];
   }),[true,true,1,1,'blob:input',true,false]);
+});
+
+test('IME keeps cached scenes moving on the same canvas with pause off and skips corrupt frames',async t=>{
+  const {mount}=await import('../src/daemon/wallpaper-engine/renderer.mjs');
+  const {page,update}=await playingPaper(t,{inputPriority:false,adaptiveFps:true,freezeOnScroll:false});
+  await page.evaluate('('+mount.toString()+')(true,17)');
+  await page.evaluate(()=>{
+    const sample=document.createElement('canvas');
+    sample.width=160;sample.height=90;
+    const ctx=sample.getContext('2d');
+    ctx.fillStyle='#18273b';ctx.fillRect(0,0,160,90);
+    window.sceneSample=sample.toDataURL('image/jpeg').split(',')[1];
+    window.__codexPrismEngineMedia.frame(17,window.sceneSample);
+  });
+  await page.waitForFunction(()=>window.__codexPrismEngineMedia.stats.frames===1);
+  await page.evaluate(()=>{
+    window.firstScene=document.querySelector('#codex-prism-wallpaper-layer canvas.cp-wp-media');
+    window.__codexPrismEngineMedia.frame(17,'AA==');
+  });
+  await page.waitForFunction(()=>window.__codexPrismEngineMedia.stats.rejected===1);
+  await page.evaluate(()=>{
+    for(let i=0;i<574;i++)window.__codexPrismEngineMedia.frame(17,window.sceneSample);
+  });
+  await page.waitForFunction(()=>window.__codexPrismEngineMedia.stats.frames>=4);
+  const editor=page.locator('.ProseMirror');
+  await editor.focus();
+  const hint=()=>page.evaluate(()=>!!document.querySelector('video.cp-wp-media').__cpTypingBudget);
+  await editor.dispatchEvent('compositionstart');
+  assert.equal(await hint(),true);
+  const before=await page.evaluate(()=>window.__codexPrismEngineMedia.stats.frames);
+  await page.waitForFunction(n=>window.__codexPrismEngineMedia.stats.frames>=n+4,before);
+  assert.deepEqual(await page.evaluate(()=>[window.__codexPrismEngineMedia.tick(false).paused,
+    window.firstScene===document.querySelector('#codex-prism-wallpaper-layer canvas.cp-wp-media'),
+    getComputedStyle(window.firstScene).visibility,getComputedStyle(document.querySelector('video.cp-wp-media')).visibility]),
+    [false,true,'visible','hidden']);
+  await editor.dispatchEvent('compositionend');
+  await page.waitForFunction(()=>!document.querySelector('video.cp-wp-media').__cpTypingBudget);
+  const scrollHint=()=>page.evaluate(()=>!!document.querySelector('video.cp-wp-media').__cpScrollBudget);
+  await page.locator('[data-app-action-timeline-scroll]').dispatchEvent('scroll');
+  assert.equal(await scrollHint(),true);
+  assert.equal(await page.evaluate(()=>window.__codexPrismEngineMedia.tick(false).paused),false);
+  await page.waitForFunction(()=>!document.querySelector('video.cp-wp-media').__cpScrollBudget);
+  await update({adaptiveFps:false});
+  await editor.dispatchEvent('compositionstart');
+  assert.equal(await hint(),false);
+  await editor.dispatchEvent('compositionend');
+  await page.evaluate(()=>window.__codexPrismEngineMedia.clean());
+});
+
+test('Wallpaper Engine softens repeated textured flashes but allows lasting bright scenes',async t=>{
+  const {mount}=await import('../src/daemon/wallpaper-engine/renderer.mjs');
+  const page=await fixture(t,{wallpaper:{enabled:true,scene:'aurora'}});
+  await page.evaluate('('+mount.toString()+')(false,3)');
+  const result=await page.evaluate(async()=>{
+    const api=window.__codexPrismEngineMedia;
+    const sample=document.createElement('canvas');
+    sample.width=160;sample.height=90;
+    const ctx=sample.getContext('2d');
+    async function step(color,accent=color){
+      ctx.fillStyle=color;ctx.fillRect(0,0,160,90);
+      ctx.fillStyle=accent;ctx.fillRect(0,0,30,90);
+      const n=api.stats.frames+api.stats.rejected;
+      api.frame(3,sample.toDataURL('image/jpeg',.9).split(',')[1]);
+      for(let i=0;i<100&&api.stats.frames+api.stats.rejected===n;i++)await new Promise(r=>setTimeout(r,10));
+      return document.querySelector('#codex-prism-wallpaper-layer canvas.cp-wp-media').getContext('2d').getImageData(600,300,1,1).data[1];
+    }
+    const dark=await step('#101010');
+    const grey=await step('#b1b1b1','#b3b3b3');
+    const burst=await step('#fafafa','#aaaabb');
+    const next=await step('#fafafa','#aaaabb');
+    const recover=await step('#101010');
+    let day;
+    for(let i=0;i<8;i++)day=await step('#eeeeee','#bbbbaa');
+    const base=getComputedStyle(document.documentElement).backgroundColor;
+    api.clean();
+    return {dark,grey,burst,next,recover,day,base,stats:api.stats};
+  });
+  assert.equal(result.grey,result.dark);
+  assert.equal(result.stats.rejected,1);
+  assert.ok(result.burst<36&&result.next<70&&result.recover<20&&result.day>230,JSON.stringify(result));
+  assert.notEqual(result.base,'rgba(0, 0, 0, 0)');
+});
+test('Usage avoids a resized model picker even if the ring and composer keep their size',async t=>{
+  const page=await usageFixture(t);
+  const model=page.locator('[data-selected-reasoning-effort]');
+  await page.waitForTimeout(180);
+  for(const width of [240,420,110]){
+    await model.evaluate((el,w)=>{el.style.width=w+'px'},width);
+    await page.waitForTimeout(180);
+    const r=await model.evaluate(el=>{
+      const bar=document.querySelector('.cp-usage').getBoundingClientRect(),b=el.getBoundingClientRect();
+      return {overlap:bar.right>b.left&&bar.left<b.right&&bar.top<b.bottom&&bar.bottom>b.top,clickable:el.contains(document.elementFromPoint(b.left+8,b.top+b.height/2))};
+    });
+    assert.deepEqual(r,{overlap:false,clickable:true});
+  }
 });

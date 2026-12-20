@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism — Optical surfaces. GPL-3.0-only · 2026-12-14 · Modified 2026-12-18.
  * Palette values, caret and pixel stage adapted from RMvdesi/obsidian-prism. */
@@ -201,6 +202,8 @@ html[data-codex-prism-enabled="1"]:is([data-codex-prism-glow="1"],[data-codex-pr
 }
 .cp-wp-dim { position:absolute; inset:0; background:var(--cp-bg); opacity:var(--codex-prism-dim); }
 html[data-codex-prism-enabled="1"][data-codex-prism-wallpaper="1"] {
+  /* Keep an opaque theme surface beneath the composited wallpaper. */
+  background-color:var(--cp-bg)!important;
   --cp-panel:color-mix(in srgb,var(--cp-card) calc(var(--codex-prism-panel-alpha)*100%),transparent);
   --cp-bubble:color-mix(in srgb,color-mix(in srgb,var(--cp-tint) 16%,var(--cp-card)) calc(var(--codex-prism-bubble-alpha)*100%),transparent);
   & body, & #root { background:transparent!important; }

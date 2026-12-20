@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.3.11](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.11) · 2026-12-21
+
+### 用量显示与输入响应
+
+- 模型名称变长或工具栏宽度变化时，缓存、TPS 和上下文用量会重新定位。空间不足时另起一行，保留模型按钮的点击区域。
+- 开启自适应帧率时，输入和中文组词期间推迟部分装饰计算。关闭打字暂停后，动态壁纸可继续播放。
+- 完整安装后，Wallpaper Engine 缓存场景在自适应帧率开启且对应暂停选项关闭时，输入或滚动期间降至最高 16 帧/秒。跳过损坏帧、缓和突然增亮，并减少繁忙时误重载。
+
+**界面热更新**　v0.2.0 至 v0.3.10 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，直接更新用量显示和输入优化。
+
+**完整升级**　如需 Wallpaper Engine 后台改进，请[下载 Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Codex-Prism-v0.3.11-Windows.zip)，解压到长期保留的目录，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。无需卸载，保留设置和图库。
+
+### Composer layout and input responsiveness
+
+- Usage stats move when the model picker changes width and wrap onto a separate row when space runs out.
+- Adaptive FPS defers decorative work during typing and IME composition. Wallpapers keep playing when typing pause is off.
+- The full Windows upgrade caps cached Wallpaper Engine scenes at 16 fps while typing or scrolling with adaptive FPS on and the corresponding pause option off. It also skips damaged frames, softens brightness spikes and tolerates delayed heartbeats.
+
+Use **Alt + Shift + P → System → Live UI update** on v0.2.0 through v0.3.10 for the UI fixes. For Wallpaper Engine improvements, extract the Windows ZIP and run `npm.cmd run install:codex` next to `package.json`. Settings and wallpapers are preserved.
+
+[安装说明 / Setup](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.11/README.zh-CN.md) · [SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/SHA256SUMS.txt) · [对比 v0.3.10 / Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.10...v0.3.11)
+
 ## [v0.3.10](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.10) · 2026-12-21
 
 ### Wallpaper Engine 壁纸支持 · Windows

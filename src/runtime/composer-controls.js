@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Keep native editing, removal, slider and model actions. Observe only the
  * visible composer and the tooltip that its context gauge actually describes. */
@@ -19,6 +20,14 @@ function mountUsageCapsule(schedule) {
   }
   const keepCache=(fresh,prior)=>fresh?.rate!=null?fresh:(prior??fresh??null);
   const size=new ResizeObserver(schedule);
+  // A model label can push a fixed-size ring sideways without resizing the box.
+  let watched=new Set();
+  function watchControls(nodes){
+    const next=new Set(nodes);
+    for(const node of watched)if(!next.has(node))size.unobserve(node);
+    for(const node of next)if(!watched.has(node))size.observe(node);
+    watched=next;
+  }
   const identity=new MutationObserver(invalidate);
   const currentPage=()=>taskPage(box,box?.closest('main') || box?.parentElement);
   function invalidate(){
@@ -115,7 +124,8 @@ function mountUsageCapsule(schedule) {
     const start=bounds.width>=w?Math.max(8,bounds.left):8;
     const end=bounds.width>=w?Math.min(innerWidth-8,bounds.right):innerWidth-8;
     // In row mode leave the whole native toolbar accessible above the strip.
-    const toolbar=bar.dataset.cpStats==='row' && anchor?.getBoundingClientRect();
+    const toolbar=bar.dataset.cpStats==='row' &&
+      (anchor?.closest('[data-composer-trailing-controls]')||anchor)?.getBoundingClientRect();
     const top=toolbar?.height?Math.min(r.top,toolbar.top-8):r.top;
     const above=top>=h+16 || top>innerHeight-r.bottom;
     panel.dataset.side=above?'top':'bottom';
@@ -231,6 +241,7 @@ function mountUsageCapsule(schedule) {
     endRelay();
     closeDetails();
     size.disconnect();
+    watched.clear();
     bar?.remove();
     bar=fields=anchor=renderMeter=null;
   }
@@ -332,12 +343,9 @@ function mountUsageCapsule(schedule) {
     const rate=displayed?.speed;
     put(fields.speed,rate==null?'—':rate<0.1?'<0.1':rate.toFixed(rate<100?1:0));
     setAttr(bar,'data-cp-band',band);
-    const target=meter || model;
-    if(anchor!==target){
-      if(anchor)size.unobserve(anchor);
-      anchor=target;
-      if(target)size.observe(target);
-    }
+    anchor=meter || model;
+    const actions=box.querySelectorAll('button,[role="button"],[data-composer-leading-controls],'+menuTrigger);
+    watchControls([...(anchor?[anchor]:[]),...actions,...box.querySelectorAll('[data-composer-trailing-controls]')]);
     // Use the free gap before the native controls. Never change their widths,
     // reparent the ring or intercept its tooltip. Narrow boxes get a new row.
     const slot=anchor?.getBoundingClientRect();
@@ -347,7 +355,7 @@ function mountUsageCapsule(schedule) {
       const y=slot.top+slot.height/2;
       const left=slot.left-9-bar.offsetWidth;
       inline=left>rect.left+9 && y>rect.top+11 && y<rect.bottom-11;
-      if(inline)for(const item of box.querySelectorAll('button,[role="button"],[data-composer-leading-controls]')){
+      if(inline)for(const item of actions){
         const r=item.getBoundingClientRect();
         if(r.width && r.right>left-6 && r.left<slot.left && r.bottom>y-11 && r.top<y+11){
           inline=false;break;

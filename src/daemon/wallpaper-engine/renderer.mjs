@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 // SPDX-License-Identifier: GPL-3.0-only
 export function movie(rev, mime = 'video/mp4', externalMusic = false, directURL, factory, period) {
   let stream;
@@ -19,6 +20,7 @@ export function movie(rev, mime = 'video/mp4', externalMusic = false, directURL,
   let live = true,
     ready = false,
     resume = !video || !old.paused || document.hasFocus(),
+    misses = 0,
     beat = Date.now(),
     audible = false;
   const chunks = [];
@@ -143,7 +145,7 @@ export function movie(rev, mime = 'video/mp4', externalMusic = false, directURL,
   };
   const timer = setInterval(() => {
     if (
-      Date.now() - beat > 9000 ||
+      (Date.now() - beat > 9000 && ++misses >= 2) ||
       !old.isConnected ||
       source !== old.dataset.source ||
       (ready && !v.isConnected)
@@ -180,6 +182,7 @@ export function movie(rev, mime = 'video/mp4', externalMusic = false, directURL,
     append(id, b, soundtrack = false) {
       if (!live || id !== rev || (soundtrack ? !externalMusic || !url || music : url)) return false;
       beat = Date.now();
+      misses = 0;
       if (b) chunks.push(new Blob([Uint8Array.fromBase64(b)]));
       else {
         if (soundtrack) {
@@ -204,6 +207,7 @@ export function movie(rev, mime = 'video/mp4', externalMusic = false, directURL,
     },
     tick(sound) {
       beat = Date.now();
+      misses = 0;
       audible = !!sound;
       sync();
       if (stats.windowed) stream.check();
@@ -249,7 +253,7 @@ export function mount(eco, rev) {
   tail.height = 720;
   // Decode at most one cached JPEG in advance. Keep presentation on the
   // playback clock rather than adding variable decode time to each interval.
-  let prepared = null;
+  let prepared = null, skipFraction = 0;
   function prepare() {
     const item = cache[cursor];
     if (!active || prepared || !item || item.bad || blocked() || document.hidden) return;
@@ -275,19 +279,29 @@ export function mount(eco, rev) {
       loopTimer = setTimeout(play, due - now);
       return;
     }
+    // Skip before JPEG decode, keeping the original timeline and canvas.
+    const focused = document.hasFocus();
+    const budget = focused && (old.__cpTypingBudget || old.__cpScrollBudget);
+    const interval = !focused ? 125 : budget ? Math.max(cadence, 1000 / 16) : cadence;
     if (!decoding) {
       if (!cursor) {
         tail.getContext('2d').drawImage(cv, 0, 0);
+        tailLevel = level;
         fade = 12;
         stats.loops++;
       }
       const next = prepared;
       prepared = null;
       draw(cache[cursor], next?.bitmap);
-      cursor = (cursor + 1) % cache.length;
+      if (budget) skipFraction += interval / cadence - 1;
+      else skipFraction = 0;
+      const skip = Math.floor(skipFraction);
+      skipFraction -= skip;
+      cursor += 1 + skip;
+      if (cursor >= cache.length) cursor = 0;
       prepare();
     }
-    due = Math.max(now - 20, due) + (document.hasFocus() ? cadence : 125);
+    due = Math.max(now - 20, due) + interval;
     loopTimer = setTimeout(play, Math.max(1, due - performance.now() - 1));
   }
 
@@ -304,7 +318,8 @@ export function mount(eco, rev) {
   style.textContent =
     '#codex-prism-wallpaper-layer > :is(video,img,.cp-reading-frame).cp-wp-media{visibility:hidden!important}';
   const stats = { frames: 0 };
-  let heartbeat = Date.now(),
+  // Give queued heartbeats a turn after a long main-thread stall.
+  let misses = 0, heartbeat = Date.now(),
     active = true,
     resume = !old.paused;
   const source = old.dataset.source;
@@ -345,14 +360,21 @@ export function mount(eco, rev) {
   const gauge = meter.getContext('2d', { willReadFrequently: true });
   stats.rejected = 0;
   stats.peak = 0;
-  function flash(frame) {
+  stats.softened = 0;
+  let level, tailLevel, brightRun = 0;
+  function flash(frame, item) {
     gauge.drawImage(frame, 0, 0, 16, 9);
     const d = gauge.getImageData(0, 0, 16, 9).data;
-    let green = 0;
-    for (let i = 1; i < d.length; i += 4) green += d[i];
-    const y = Math.round(green / 144);
+    let sum = 0, neutral = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      sum += d[i] + 2 * d[i + 1] + d[i + 2];
+      if (Math.abs(d[i] - 178) < 6 && Math.abs(d[i + 1] - 178) < 6 && Math.abs(d[i + 2] - 178) < 6)
+        neutral++;
+    }
+    // Cache the estimate, never a second image or a readback of the live canvas.
+    const y = (item.level = Math.round(sum / (4 * 144)));
     stats.peak = Math.max(stats.peak, y);
-    if ((y === 178 || y > 245) && d.every((v, i) => i % 4 === 3 || Math.abs(v - y) < 4)) {
+    if (neutral >= 140 || (y > 245 && d.every((v, i) => i % 4 === 3 || Math.abs(v - y) < 4))) {
       stats.rejected++;
       return true;
     }
@@ -405,11 +427,21 @@ export function mount(eco, rev) {
     let f;
     try {
       f = bitmap ?? (await createImageBitmap(item.blob));
-      if (!active || (stats.frames && blocked()) || (item.bad ??= flash(f))) return;
+      if (!active || (stats.frames && blocked()) || (item.bad ??= flash(f, item))) return;
+      // Blend abrupt full-frame flashes into the existing opaque surface.
+      // A sustained scene change reaches full brightness within a few frames.
+      const rise = item.level - level;
+      if (rise > 65 || (brightRun && rise > 20)) {
+        ctx.globalAlpha = Math.min(1, (12 + 14 * brightRun++) / rise);
+        stats.softened++;
+      } else brightRun = 0;
       ctx.drawImage(f, 0, 0, 1280, 720);
+      level = level === undefined ? item.level : level + rise * ctx.globalAlpha;
+      ctx.globalAlpha = 1;
       if (fade) {
         ctx.globalAlpha = fade-- / 13;
         ctx.drawImage(tail, 0, 0);
+        if (tailLevel !== undefined) level += (tailLevel - level) * ctx.globalAlpha;
         ctx.globalAlpha = 1;
       }
       if (!stats.frames++) {
@@ -418,7 +450,10 @@ export function mount(eco, rev) {
         take();
       }
     } catch {
-      clean();
+      // A single corrupt JPEG must not uncover the original wallpaper.
+      item.bad = true;
+      stats.rejected++;
+      ctx.globalAlpha = 1;
     } finally {
       f?.close();
       decoding = false;
@@ -426,7 +461,7 @@ export function mount(eco, rev) {
   }
   const timer = setInterval(() => {
     if (
-      Date.now() - heartbeat > 9000 ||
+      (Date.now() - heartbeat > 9000 && ++misses >= 2) ||
       old.dataset.source !== source ||
       !old.isConnected ||
       (stats.frames && !cv.isConnected)
@@ -478,6 +513,7 @@ export function mount(eco, rev) {
     },
     tick(sound) {
       heartbeat = Date.now();
+      misses = 0;
       if (music && !audioFailed) {
         if (!sound || document.hidden || !document.hasFocus()) mute();
         else if (music.paused)
@@ -499,6 +535,7 @@ export function controls(initial, items) {
   let mode = initial.mode,
     on = initial.on,
     root,
+    misses = 0,
     beat = Date.now(),
     status = '',
     revision = 0;
@@ -716,7 +753,7 @@ export function controls(initial, items) {
     delete window.__codexPrismEnginePanel;
   }
   const timer = setInterval(() => {
-    if (Date.now() - beat > 15000) dispose();
+    if (Date.now() - beat > 15000 && ++misses >= 2) dispose();
     else bind();
   }, 1500);
   bind();
@@ -727,6 +764,7 @@ export function controls(initial, items) {
     },
     read(rev, result, fault = false) {
       beat = Date.now();
+      misses = 0;
       if (rev === revision && fault && !error) {
         error = true;
         audible = false;
