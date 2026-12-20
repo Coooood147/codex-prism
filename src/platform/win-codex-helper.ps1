@@ -44,7 +44,18 @@ try {
   }
 
   if ($Action -eq 'probe') {
+    $attempt = ''
+    if ($mainCount -gt 0 -and $detectedPort -eq 0) {
+      $exe = [IO.Path]::GetFullPath((Join-Path $pkg.InstallLocation $app.Executable))
+      $name = [IO.Path]::GetFileName($exe)
+      foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='$name'" -ErrorAction SilentlyContinue)) {
+        if ($p.ExecutablePath -eq $exe -and $p.CommandLine -notmatch '--type=' -and $p.CommandLine -match '\s--codex-update-attempt=([a-f0-9-]{36})(?:\s|$)') {
+          $attempt = $Matches[1]
+        }
+      }
+    }
     Emit-Json @{
+      updateAttempt = $attempt
       ok = $true
       installed = $true
       packageFamily = $family
