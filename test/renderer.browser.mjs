@@ -2187,6 +2187,41 @@ test('task status settles after a scroll even when the window loses focus before
   await chip.waitFor({state:'detached',timeout:2500});
 });
 
+test('hidden task details skip caption scans and still track completion',async t=>{
+  const hidden={...workSettings,taskIsland:false,petWorkbench:true,mascot:{enabled:false}};
+  const page=await fixture(t,hidden);
+  await taskStart(page);
+  await page.waitForSelector('.cp-task-flow',{state:'attached',timeout:2200});
+  const counts=await page.evaluate(async()=>{
+    const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await settle();
+    const root=document.getElementById('root'), turn=root.querySelector('[data-turn-transcript]');
+    const slot=turn.querySelector('[data-activity-text-slot]');
+    let scans=0,details=0;
+    const find=root.querySelectorAll, query=turn.querySelectorAll;
+    root.querySelectorAll=function(s){if(s==='[data-composer-surface-variant]')scans++;return find.call(this,s)};
+    turn.querySelectorAll=function(s){details++;return query.call(this,s)};
+    try {
+      slot.firstChild.data='Running command';await settle();
+      slot.textContent='正在测试';await settle();
+      turn.dataset.changedFileCount='6';
+      turn.insertAdjacentHTML('beforeend','<span data-turn-summary-slot aria-label="Changed 6 files"></span>');
+      await settle();
+      return {scans,details};
+    } finally { root.querySelectorAll=find;turn.querySelectorAll=query; }
+  });
+  assert.deepEqual(counts,{scans:0,details:0});
+  await hostPatch(page,{...hidden,taskIsland:true});
+  await untilTask(page,'testing');
+  assert.match(await page.locator('#codex-prism-task-island').innerText(),/6 个文件/);
+  await hostPatch(page,hidden);
+  await page.evaluate(()=>{
+    document.querySelector('article').dataset.turnStatus='completed';
+    document.querySelector('button[aria-label="停止"]').remove();
+  });
+  await page.waitForSelector('.cp-task-flow[data-finish=true]',{state:'attached',timeout:2200});
+});
+
 test('the island, a single perimeter sweep and workbench use live evidence and separate switches',async t=>{
   const page=await fixture(t,workSettings);
   await taskStart(page);
@@ -2656,6 +2691,32 @@ test('hidden windows release renderers, restore once and respect the opt-out',as
   assert.deepEqual(await count(),[0,0,0,0]);
 });
 
+test('a rim rescan reuses its geometry and clears the canvas on pointerleave',async t=>{
+  const settings=normalizeConfig({motionLevel:'ultra',intensity:80,mascot:{enabled:false}});
+  const page=await fixture(t,settings);
+  const box=await page.locator('[data-composer-surface-variant]').boundingBox();
+  await page.mouse.move(box.x+40,box.y+2);
+  await page.waitForSelector('.cp-prism-rim-cv',{state:'visible',timeout:2400});
+  const result=await page.evaluate(async cfg=>{
+    const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await settle();
+    const cv=document.querySelector('.cp-prism-rim-cv'), query=document.querySelectorAll;
+    let scans=0;
+    document.querySelectorAll=function(s){
+      if(s==='[data-codex-prism-prism-box="1"]')scans++;
+      return query.call(this,s);
+    };
+    try {
+      window.__codexPrismApplyHostState(cfg,false);
+      await settle();
+      return {scans,lit:cv.isConnected && cv.style.display!=='none'};
+    } finally { document.querySelectorAll=query; }
+  },settings);
+  assert.deepEqual(result,{scans:1,lit:true});
+  await page.locator('html').dispatchEvent('pointerleave');
+  await page.waitForSelector('.cp-prism-rim-cv',{state:'hidden',timeout:2400});
+});
+
 test('long conversations bound bubble queries and keep native scroll height and selection',async t=>{
   const page=await fixture(t,workSettings);
   const rail=page.locator('[data-app-action-timeline-scroll]');
@@ -2845,6 +2906,18 @@ async function playingPaper(t,overrides={}) {
   const scroll=()=>page.locator('[data-app-action-timeline-scroll]').dispatchEvent('scroll');
   return {page,video,scroll,update};
 }
+
+test('zero blur releases the wallpaper filter without replacing the playing video',async t=>{
+  const {video,update}=await playingPaper(t,{smartVideo:false});
+  const original=await video.elementHandle();
+  const src=await video.evaluate(v=>v.src);
+  for(const blur of [0,24,0]){
+    await update({wallpaper:normalizeConfig({wallpaper:{...SPECTRUM,enabled:true,pauseOnBlur:false,blur}}).wallpaper});
+    assert.deepEqual(await video.evaluate((v,first)=>[
+      v===first,v.src,v.paused,v.playbackRate,getComputedStyle(v).filter
+    ],original),[true,src,false,1,blur?'blur(24px)':'none']);
+  }
+});
 
 test('scroll freeze holds the current frame and resumes the same video even with lightweight optics',async t=>{
   const {page,video,scroll,update}=await playingPaper(t,{performanceMode:true});

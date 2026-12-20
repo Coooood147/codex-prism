@@ -107,7 +107,8 @@
       const rootEl = doc.documentElement;
 
       rootEl.style.setProperty('--codex-prism-dim', String((Number(wp.dim ?? 28)) / 100));
-      rootEl.style.setProperty('--codex-prism-blur', `${Number(wp.blur ?? 3)}px`);
+      const blur = Number(wp.blur ?? 3);
+      rootEl.style.setProperty('--codex-prism-blur', `${blur}px`);
       rootEl.style.setProperty('--codex-prism-panel-alpha', String((Number(wp.panelAlpha ?? 56)) / 100));
       rootEl.style.setProperty('--codex-prism-bubble-alpha', String((Number(wp.bubbleAlpha ?? 54)) / 100));
       rootEl.style.setProperty('--codex-prism-conv-overlay', String((Number(wp.convOverlay ?? 18)) / 100));
@@ -128,6 +129,7 @@
 
       const hostLayer = ensureLayer();
       if (!hostLayer) return;
+      hostLayer.toggleAttribute('data-sharp', blur === 0);
       const wantTag = !useScene && ready && currentKind === 'video' ? 'VIDEO' : 'IMG';
       if (!mediaEl || mediaEl.tagName !== wantTag) {
         stopStream();
