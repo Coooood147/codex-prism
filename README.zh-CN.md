@@ -8,18 +8,35 @@
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square)](./LICENSE)
 [![Node.js >= 22](https://img.shields.io/badge/Node.js-%3E%3D%2022.0.0-16a34a?style=flat-square)](https://nodejs.org/)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%20MSIX-1e293b?style=flat-square)](#)
+[![Platform: Windows and Linux](https://img.shields.io/badge/Platform-Windows%20MSIX%20%7C%20Linux-1e293b?style=flat-square)](#)
 
 </div>
 
 > **非官方声明、上游署名与开源协议说明**
 >
-> - **Codex Prism 是独立开源的非官方衍生移植项目**，移植了 [**RMvdesi**](https://github.com/RMvdesi) 的 [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism) 的像素伙伴、棱镜边光、波纹与光标等模块，并针对 **OpenAI Codex Desktop**（Windows MSIX）重做了面板、壁纸和窗口适配。本项目**与 OpenAI LLC 及 RMvdesi 均无任何官方隶属或背书关系**。
+> - **Codex Prism 是独立开源的非官方衍生移植项目**，移植了 [**RMvdesi**](https://github.com/RMvdesi) 的 [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism) 的像素伙伴、棱镜边光、波纹与光标等模块，并针对 **OpenAI Codex Desktop**（Windows MSIX 和 Linux）重做了面板、壁纸和窗口适配。本项目**与 OpenAI LLC 及 RMvdesi 均无任何官方隶属或背书关系**。
 > - 本项目整体遵循 **GNU General Public License v3.0（`GPL-3.0-only`）** 开源，所有上游版权声明、衍生修改说明与第三方开源致谢均完整保留于 [`LICENSE`](./LICENSE)、[`NOTICE`](./NOTICE) 与 [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)。
 
 ---
 
-## v0.3.9 下载与升级
+## Linux 快速安装
+
+需要 Node.js 22+ 和使用 Codex 配置目录的 Linux 原生桌面客户端。已在 Ubuntu x86-64 上使用 ChatGPT 26.1212.42035 测试。默认检测 `/usr/lib/chatgpt` 和 `/usr/lib/codex`。其他安装位置可用 `export PRISM_CODEX_DIR=绝对路径` 指向可信的安装目录，目录下需要有桌面程序和 `resources/linux-package-metadata.json`。仅安装 Codex CLI 无法使用。
+
+请把源码放在固定位置，在含有 `package.json` 的目录以当前桌面用户运行，无需 sudo 或额外的 npm 依赖。
+
+```sh
+node bin/codex-prism.mjs install
+# 首次启动前请保存工作并完全退出桌面客户端
+node bin/codex-prism.mjs launch
+node bin/codex-prism.mjs status
+```
+
+- 从应用菜单打开 **Codex (Prism)**，按 **Alt + Shift + P** 打开面板。安装会在 `$XDG_DATA_HOME/applications` 添加菜单入口，在 `$XDG_CONFIG_HOME/autostart` 添加后台自启动项。两个变量分别默认为 `~/.local/share`、`~/.config`。移动源码或 Node 程序后请重新安装。
+- 全新启动会在 `127.0.0.1` 开启随机调试端口。本机其他进程可能通过该端口控制客户端。Prism 会通过配置目录锁和 `/proc` 核对程序路径、用户和监听端口。若状态为 `bare-codex-running`，请完全退出客户端，再从 Prism 入口打开。登录页缺少对话控件，请在打开对话后运行 `node bin/codex-prism.mjs doctor` 检查布局。
+- 运行 `node bin/codex-prism.mjs uninstall` 停止后台并移除入口。默认保留 `~/.codex-prism` 中的配置和壁纸，加 `--purge` 可一并删除。要关闭调试端口，请完全退出客户端，再从原入口启动。开始菜单图标修复和更新恢复仅适用于 Windows。
+
+## Windows v0.3.9 下载与升级
 
 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Codex-Prism-v0.3.9-Windows.zip) · [一键跨盘修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Drive.cmd) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.9)
 

@@ -8,18 +8,35 @@
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-2563eb?style=flat-square)](./LICENSE)
 [![Node.js >= 22](https://img.shields.io/badge/Node.js-%3E%3D%2022.0.0-16a34a?style=flat-square)](https://nodejs.org/)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%20MSIX-1e293b?style=flat-square)](#)
+[![Platform: Windows and Linux](https://img.shields.io/badge/Platform-Windows%20MSIX%20%7C%20Linux-1e293b?style=flat-square)](#)
 
 </div>
 
 > **Non-Affiliation, Attribution & License Notice**
 >
-> - **Codex Prism is an independent, unofficial open-source port** of [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism) by [**RMvdesi**](https://github.com/RMvdesi) adapted for **OpenAI Codex Desktop** (Windows MSIX). It is **not affiliated with, endorsed by, or sponsored by OpenAI LLC or RMvdesi**.
+> - **Codex Prism is an independent, unofficial open-source port** of [**Obsidian Prism**](https://github.com/RMvdesi/obsidian-prism) by [**RMvdesi**](https://github.com/RMvdesi) adapted for **OpenAI Codex Desktop** (Windows MSIX and Linux). It is **not affiliated with, endorsed by, or sponsored by OpenAI LLC or RMvdesi**.
 > - Licensed under the **GNU General Public License v3.0 (`GPL-3.0-only`)**. Full upstream attributions and derivative modification notices are preserved in [`LICENSE`](./LICENSE), [`NOTICE`](./NOTICE), and [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
 
 ---
 
-## Get v0.3.9
+## Linux quick start
+
+Use Node.js 22+ and a native desktop build with the Codex profile. Tested on Ubuntu x86-64 with ChatGPT 26.1212.42035. Prism looks for the desktop package under `/usr/lib/chatgpt` or `/usr/lib/codex`. For a different location, export `PRISM_CODEX_DIR` with the absolute path to the trusted directory containing the desktop executable and `resources/linux-package-metadata.json`. The standalone Codex CLI is insufficient.
+
+Keep the source folder in a permanent location. From the folder containing `package.json`, run as your desktop user, without sudo or extra npm dependencies.
+
+```sh
+node bin/codex-prism.mjs install
+# Save your work and fully quit the desktop app before the first launch.
+node bin/codex-prism.mjs launch
+node bin/codex-prism.mjs status
+```
+
+- Open **Codex (Prism)** from the applications menu and press **Alt + Shift + P**. Installation adds a launcher under `$XDG_DATA_HOME/applications` and a daemon under `$XDG_CONFIG_HOME/autostart` (defaults to `~/.local/share` and `~/.config`). Reinstall if you move the source or Node executable.
+- A fresh launch enables local debugging on a random port on `127.0.0.1`. Other local processes could control the app through that port. Prism checks the profile lock, executable, user and listener via `/proc`. If status reports `bare-codex-running`, quit the app completely and reopen via Prism. Run `node bin/codex-prism.mjs doctor` with a chat open for layout checks. The sign-in screen lacks chat controls.
+- Run `node bin/codex-prism.mjs uninstall` to stop Prism and remove its entries. Settings and wallpapers remain in `~/.codex-prism` unless you add `--purge`. Fully quit the desktop app and use its original launcher to close the debugging port. Start menu repair and update recovery are Windows-only.
+
+## Get v0.3.9 for Windows
 
 [Windows ZIP](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Codex-Prism-v0.3.9-Windows.zip) · [Standalone drive repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Drive.cmd) · [Standalone icon repair](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Icon.cmd) · [SHA-256 checksums](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/SHA256SUMS.txt) · [Release notes](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.9)
 

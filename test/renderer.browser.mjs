@@ -20,7 +20,10 @@ const previousCompiler = previous ? await import(pathToFileURL(path.join(previou
 const uiSources = () => Object.fromEntries(UI_PARTS.map(name =>
   [name,fs.readFileSync(new URL('../src/runtime/'+name,import.meta.url),'utf8')]));
 const launch = process.env.PRISM_BROWSER_PATH
-  ? { executablePath:process.env.PRISM_BROWSER_PATH } : { channel:'msedge' };
+  ? { executablePath:process.env.PRISM_BROWSER_PATH } : { channel:process.platform === 'linux' ? 'chrome' : 'msedge' };
+// The 60 fps video test needs hardware compositing on Linux. With software
+// rendering the player can legitimately skip its high-rate presentation path.
+if (process.platform === 'linux' && process.env.DISPLAY) launch.args = ['--enable-gpu', '--use-angle=gl'];
 let browser;
 before(async () => { browser = await chromium.launch({ ...launch, headless:true }); });
 after(async () => { await browser?.close(); });
@@ -3246,8 +3249,10 @@ test('shortcut icon card offers a standalone tool on older hosts and only sends 
   const state=iconRepair=>page.evaluate(s=>window.__codexPrismUpdateState(s),{phase:'idle',current:BASE_VERSION,iconRepair});
   await page.keyboard.press('Alt+Shift+p');
   await page.locator('[data-tab=system]').click();
-  await state(undefined);
   const card=page.locator('.shortcut-card');
+  await state('unsupported');
+  assert.equal(await card.count(),0);
+  await state(undefined);
   const url='https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.3/Repair-Prism-Icon.cmd';
   assert.equal(await card.getByRole('link',{name:'下载修复工具'}).getAttribute('href'),url);
   await card.getByRole('button',{name:'复制下载链接'}).click();
@@ -3930,6 +3935,9 @@ async function enableHeat(page){
   if(await tab.getAttribute('aria-current')!=='page')await tab.click();
   await page.getByRole('switch',{name:'记录每日 Token 用量'}).click();
   await page.keyboard.press('Alt+Shift+p');
+  // Linux Chromium can finish the click before the heatmap elects its writer.
+  await page.waitForFunction(async () => (await navigator.locks.query()).held
+    .some(lock => lock.name.startsWith('codex-prism:heat:')));
 }
 const heatReport=(page,id,total,last,extra={})=>page.evaluate(({id,total,last,extra})=>{
   const usage=n=>({inputTokens:n-5,outputTokens:5,cachedInputTokens:3,reasoningOutputTokens:2});

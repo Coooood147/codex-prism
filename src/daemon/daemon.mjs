@@ -109,7 +109,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     lastState=value;stateTime=Date.now();
   }
   // A missing capability on old services selects the portable tool in the same UI.
-  let iconRepair='ready';
+  let iconRepair=process.platform === 'linux' ? 'unsupported' : 'ready';
   function showUpdate(entry,state,restore=false){
     return entry.session.evaluate('window.__codexPrismUpdateState?.('+JSON.stringify({...state,iconRepair})+','+restore+')')
       .catch(()=>{});
@@ -121,7 +121,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
   }
   const updater=createUpdater({homeDir,notify});
   async function repairIcon(){
-    if(iconRepair==='busy')return;
+    if(iconRepair==='busy' || iconRepair==='unsupported')return;
     iconRepair='busy';
     notify(updater.state());
     try {
@@ -369,8 +369,10 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
       }
     }
     let bundleVersion=lastBundle.version;
-    let endpoint = await discoverActiveCodexEndpoint({verifyProcessOwner:false});
-    if(endpoint.reachable && (endpoint.port+endpoint.wsPath!==lastEndpoint || !sessions.size)) {
+    // Linux can check /proc directly before contacting even a stale port.
+    const verifyProcessOwner = process.platform === 'linux';
+    let endpoint = await discoverActiveCodexEndpoint({verifyProcessOwner});
+    if(!verifyProcessOwner && endpoint.reachable && (endpoint.port+endpoint.wsPath!==lastEndpoint || !sessions.size)) {
       endpoint = await discoverActiveCodexEndpoint({verifyProcessOwner:true});
     }
     const identity=endpoint.reachable?endpoint.port+endpoint.wsPath:'';
