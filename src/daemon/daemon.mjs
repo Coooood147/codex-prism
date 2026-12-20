@@ -4,6 +4,7 @@
  * and cleans up cleanly on stop/uninstall.
  * Licensed under GPL-3.0-only
  */
+import { recovery } from './update-recovery.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -128,6 +129,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     } catch { iconRepair='failed'; }
     if(!stopping)notify(updater.state());
   }
+  const recover = recovery(msg => appendLog(msg, homeDir));
   let lastBareCheckAt = 0;
   let bareCodexRunning = false;
   let configRev = '';
@@ -387,6 +389,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
         try {
           const info = await probeCodexPackage({ force: true });
           bareCodexRunning = Boolean(info?.bareCodexRunning);
+          recover(info);
         } catch {
           bareCodexRunning = false;
         }
@@ -401,6 +404,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
         bareCodexRunning,
       });
     } else {
+      recover({ ok: true });
       bareCodexRunning = false;
       try {
         const pages = await listEligiblePages(endpoint.port);
