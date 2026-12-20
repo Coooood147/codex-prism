@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
  * Licensed under GPL-3.0-only
  */

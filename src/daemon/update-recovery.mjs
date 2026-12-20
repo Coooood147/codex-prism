@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { launchCodexForRecoverySync, probeCodexPackageSync } from '../platform/codex-env.mjs';

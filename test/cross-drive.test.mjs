@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 /* Codex Prism · GPL-3.0-only · Windows package paths and offline repairs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';

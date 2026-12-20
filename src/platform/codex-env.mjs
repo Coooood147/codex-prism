@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 /**
  * Codex Prism — Dynamic OpenAI Codex Package & CDP Endpoint Discovery
  * Automatically adapts across Store updates without modifying official app files.

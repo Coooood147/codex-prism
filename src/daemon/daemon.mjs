@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 /**
  * Codex Prism — Background Daemon
  * Watches Codex DevToolsActivePort, attaches to main/detached windows, handles live config/wallpaper sync,

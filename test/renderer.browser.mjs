@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism · GPL-3.0-only · desktop renderer regressions.
  * Run with npm run test:renderer. Only this optional suite uses playwright-core.
  * It creates an isolated browser context, never connects to a Codex session. */

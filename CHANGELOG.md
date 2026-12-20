@@ -1,5 +1,27 @@
 # 更新日志 · Changelog
 
+## [v0.3.9](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.9) · 2026-12-20
+
+### 渲染优化与 Windows 更新恢复
+
+- **界面热更新**　壁纸模糊为 0 时跳过滤镜。任务岛和桌宠工作台都不显示详情时，减少任务扫描。输入框边缘光效复用已测量的位置和画布。感谢 [@wmy5555 的 PR #13](https://github.com/XiGuaOhh/codex-prism/pull/13)。
+- **Windows 完整版**　Codex 更新后自动重启时，如果 Prism 在同一次更新中连续两次检测到无法连接，Prism 会询问是否重新打开 Codex。默认选「否」，90 秒不操作也会跳过。选择「是」后，请保存工作并在 10 分钟内从托盘退出。Prism 不会强制关闭 Codex。在此期间意外退出也可能触发一次重开。若检测到你已自行重开，则跳过恢复。感谢 [@Ghost1827 的 PR #14](https://github.com/XiGuaOhh/codex-prism/pull/14)。
+
+### 如何更新
+
+- 只需渲染优化，v0.2.0 至 v0.3.8 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.9**。保留设置和壁纸，支持一次离线回退。
+- 首次安装或需要更新恢复，请解压 [Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Codex-Prism-v0.3.9-Windows.zip)，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。无需先卸载。详见[中文说明](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.9/README.zh-CN.md)。
+
+### English
+
+Prism skips the wallpaper filter at zero blur and reduces repeated scans for task details and composer lighting. The full Windows build adds an optional recovery prompt after Codex updates.
+
+If Prism cannot connect after Codex restarts for an update, two checks for the same update trigger a prompt. No is the default. The prompt times out after 90 seconds. If you choose Yes, save your work and quit Codex from the tray within 10 minutes. Prism never forces Codex to close. Any exit during that window, including a crash, can trigger one restart. Recovery is skipped if Prism detects that Codex has already reopened.
+
+On v0.2.0 through v0.3.8, use **Alt + Shift + P → System → Live UI updates → Check for updates → Install v0.3.9** for rendering improvements. For a new installation or Windows update recovery, follow the [full installation guide](https://github.com/XiGuaOhh/codex-prism/blob/v0.3.9/README.md).
+
+[SHA-256](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/SHA256SUMS.txt) · [对比 v0.3.8 / Compare](https://github.com/XiGuaOhh/codex-prism/compare/v0.3.8...v0.3.9)
+
 ## [v0.3.8](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.8) · 2026-12-19
 
 修复了 [Issue #5](https://github.com/XiGuaOhh/codex-prism/issues/5) 中单行输入框的平滑光标偏长、偏下问题。首页和会话底部的光标现在都按文字行居中。感谢 @Swimming520 提供对比截图并复测。
