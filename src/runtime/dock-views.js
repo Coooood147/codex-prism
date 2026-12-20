@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism Dock · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Only trusted paths go into SVG. Filenames and labels are always text nodes. */
 const paths = {
@@ -271,6 +272,7 @@ function wallpaperView(ui) {
       : thumbs[key] || (!media.mime.startsWith('video/') && paper.getPreviewUrl(key));
     const tile = el('div',featured ? 'scene-tile featured-video' : 'scene-tile');
     const apply = () => {
+      win.__codexPrismEnginePanel?.disable();
       const recent = [key,...wp.recent.filter(x=>x!==key)].slice(0,12);
       if (featured && selected && !paper.getPreviewUrl(key)) {
         if (!ui.busy && sendHost({type:'requestSync'})) ui.loading();

@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism — Static Image & Live Video Wallpaper Runtime Module
  * Licensed under GPL-3.0-only
@@ -38,10 +39,15 @@
     }
 
     function syncVideoPlayback() {
-      if (mediaEl?.tagName !== 'VIDEO') return;
+      if (!mediaEl) return;
       const busy = (typing && config.inputPriority) || (scrolling && config.freezeOnScroll);
       const away = (pauseOnBlur || config.blurSaver) && (doc.hidden || !doc.hasFocus());
-      if (!activeEnabled || busy || away || (config.deepSleep && doc.hidden)) {
+      const paused=!!(!activeEnabled || busy || away || (config.deepSleep && doc.hidden));
+      if (mediaEl.tagName !== 'VIDEO') {
+        mediaEl.__cpPresentationPaused=paused;
+        return;
+      }
+      if (paused) {
         try { mediaEl.pause(); } catch {}
       } else {
         if (!mediaEl.paused) return syncReading();

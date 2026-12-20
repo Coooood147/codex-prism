@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Renderer coordinator · Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18 */
 let config = initial, disposed = false, dock, effects, mascot, caret, paper, colors, styleEl;
 let thumbs = Object.create(null), heat;
@@ -110,6 +111,7 @@ function viewPreferences() {
   }
   function reset() {
     if(sendHost({type:'resetConfig'})){
+      win.__codexPrismEnginePanel?.disable();
       clear();clearSwitches();clearRing();
       if(heat.prefs.enabled)heat.change({enabled:false,show:true,range:'all'});
     }
@@ -270,8 +272,9 @@ function boot() {
     styleChanges.observe(doc.head, { childList: true });
     lifetime.signal.addEventListener('abort', () => { hostChanges.disconnect(); styleChanges.disconnect(); });
     listen(reducedQuery, 'change', applyAll);
-    win.__codexPrismApplyHostState = (next, includesMedia) => {
+    win.__codexPrismApplyHostState = (next, includesMedia, engineSupport=false) => {
       if (disposed || !next) return false;
+      dock.engineSupport=engineSupport===true;
       const { _revision, _thumbs, ...settings } = next;
       if (_thumbs) thumbs = _thumbs;
       config = preferences.receive(settings);

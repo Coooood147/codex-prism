@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for Wallpaper Engine support. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Windows update recovery by Ghost1827 (#14). */
 /**
  * Codex Prism — Background Daemon
@@ -5,6 +6,7 @@
  * and cleans up cleanly on stop/uninstall.
  * Licensed under GPL-3.0-only
  */
+import { createEngine } from './wallpaper-engine/service.mjs';
 import { recovery } from './update-recovery.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -100,6 +102,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
 
   let stopping = false;
   const sessions = new Map(); // targetId -> { session, pushedRevision, pushedMediaKey }
+  const engine = createEngine(paths.root);
   const uploads = new WeakMap();
   let lastEndpoint = '', lastBundle, lastState = '', stateTime = 0;
   function report(state) {
@@ -168,7 +171,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     const payloadCfg = { ...cfg, _revision: rev };
     if (forceMedia || entry.libraryKey !== libraryKey) payloadCfg._thumbs = readPreviews(cfg.wallpaper, homeDir);
     const applied=await session.evaluate(
-      `window.__codexPrismApplyHostState && window.__codexPrismApplyHostState(${JSON.stringify(payloadCfg)}, ${JSON.stringify(needMedia)})`,
+      `window.__codexPrismApplyHostState && window.__codexPrismApplyHostState(${JSON.stringify(payloadCfg)}, ${JSON.stringify(needMedia)}, ${process.platform==='win32' && entry.mainWindow===true})`,
       { awaitPromise: true, timeoutMs: 15000 }
     );
     if(applied!==true)throw Error('Renderer did not accept Prism state');
@@ -197,6 +200,8 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
     }
     const type = String(msg?.type || '');
     if (!entry.ready || entry.session.closed || stopping) return;
+    if(type==='engineGallery' && entry.mainWindow) return void engine.open(entry);
+    if (type==='enginePreferences') return engine.save(entry,msg);
     if (type==='uiUpdate' || type==='repairShortcutIcon') {
       if(!stopping && !entry.attaching && !entry.session.closed && msg.access===UPDATE_ACCESS) {
         if(type==='repairShortcutIcon')void repairIcon();
@@ -319,6 +324,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
   async function cleanupAndExit(reason) {
     if (stopping) return;
     stopping = true;
+    await engine.stop();
     appendLog(`Daemon stopping (${reason})`, homeDir);
     for (const entry of sessions.values()) {
       try {
@@ -422,6 +428,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
               session.onBinding(payload=>handleBindingPayload(entry,payload));
               sessions.set(page.id,entry);
             }
+            entry.mainWindow=new URL(page.url).pathname==='/index.html';
             const live=await entry.session.evaluate(WINDOW_STATUS,{timeoutMs:3000});
             if(live==='skip' || live==='pending'){
               entry.ready=false;
@@ -435,6 +442,7 @@ export async function runDaemon({ homeDir = os.homedir() } = {}) {
             }
             entry.ready=true;
             ready.push(entry);
+            if (entry.mainWindow && cfg.enabled && cfg.wallpaper.enabled) engine.attach(entry);
           } catch(err){
             complete=false;
             entry?.session.close();
