@@ -432,6 +432,96 @@ test('wallpaper shows through the backing and the conversation, then restores th
   });
 });
 
+test('Linux wallpaper feathers the menu, clipped transcript, sidebar and footer without masking controls',async t=>{
+  const markup=`<!doctype html><html data-codex-os="linux" data-theme="light"><style>
+    body{margin:0}
+    [data-app-shell-frame]{position:relative;height:100vh}
+    .h-toolbar-sm{display:flex;position:relative;z-index:40;height:36px;app-region:drag}
+    button{color:var(--color-text-tertiary);app-region:no-drag}
+    button:disabled{opacity:.4}
+    [data-app-shell-workspace-row]{position:relative;isolation:isolate;display:flex;height:calc(100% - 36px)}
+    aside{position:relative;width:260px}
+    [data-app-shell-sidebar-open="false"] aside{display:none}
+    main{position:relative;flex:1;isolation:isolate;overflow:hidden;border-top-left-radius:12px}
+    [data-app-shell-main-pane]{position:absolute;inset:46px 0 0;overflow:hidden}
+    [data-app-shell-fade]{position:absolute;inset:0 0 auto;height:40px;pointer-events:none}
+    .host-footer{position:absolute;inset:auto 0 0;height:114px}
+    [data-app-action-timeline-scroll]{height:100%;overflow:auto}
+  </style><div id="root"><div data-app-shell-frame data-app-shell-application-menu-bar="true" data-app-shell-sidebar-open="true">
+    <div class="h-toolbar-sm"><button disabled>›</button><div role="menubar"><button>File</button></div></div>
+    <div data-app-shell-workspace-row>
+      <aside><nav data-sidebar-navigation-root></nav></aside>
+      <main data-app-shell-main-surface><div data-app-shell-main-pane>
+        <div data-app-shell-fade></div><div data-app-shell-focus-area><div data-app-action-timeline-scroll>
+          <div class="host-footer"><div data-thread-scroll-footer><button>Send</button></div></div>
+        </div></div>
+      </div></main><header data-app-shell-titlebar="true"></header>
+    </div>
+  </div></div></html>`;
+  const cfg={themeMode:'light',motionLevel:'off',reduceCodexMotion:false,intensity:0,mascot:{enabled:false},
+    wallpaper:{enabled:true,scene:'aurora',panelAlpha:0,convOverlay:0,dim:0}};
+  const page=await fixture(t,cfg,markup);
+  await page.setViewportSize({width:900,height:520});
+  await page.waitForSelector('html[data-codex-prism-wallpaper="1"]');
+  await page.mouse.move(700,300);
+  // Sharp stripes make both a one-pixel cutoff and a missing blur measurable.
+  await page.addStyleTag({content:`
+    #codex-prism-wallpaper-layer{background:repeating-conic-gradient(black 0 25%,white 0 50%) 0 0/6px 6px}
+    #codex-prism-wallpaper-layer>*{visibility:hidden}
+  `});
+  const profile=async()=>page.evaluate(async png=>{
+    const img=new Image();
+    img.src='data:image/png;base64,'+png;
+    await img.decode();
+    const ctx=Object.assign(document.createElement('canvas'),{width:img.width,height:img.height}).getContext('2d');
+    ctx.drawImage(img,0,0);
+    const pixels=ctx.getImageData(0,0,img.width,img.height).data;
+    const contrast=(x,y,dx,dy)=>{
+      const at=(x,y)=>pixels[4*(y*img.width+x)];
+      return Math.abs(at(x,y)-at(x+dx,y+dy));
+    };
+    const column=Array.from({length:img.height},(_,y)=>contrast(601,y,3,0));
+    const row=y=>Array.from({length:img.width},(_,x)=>contrast(x,y,0,3));
+    const step=a=>Math.max(...a.slice(1).map((v,i)=>Math.abs(v-a[i])));
+    return {vertical:step(column),sidebar:step(row(271)),footer:step(row(481)),
+      top:column[82],bottom:column[481],center:column[271],left:row(271)[100],right:row(481)[899]};
+  },(await page.screenshot()).toString('base64'));
+  const check=async()=>{
+    const p=await profile();
+    assert.ok(Math.max(p.vertical,p.sidebar,p.footer)<25,JSON.stringify(p));
+    assert.ok(p.center>220 && p.right>170 && p.top<25 && p.bottom<25,JSON.stringify(p));
+    return p;
+  };
+  assert.ok((await check()).left<25);
+  const style=(selector,property,pseudo)=>page.locator(selector).evaluate(
+    (node,[key,k])=>getComputedStyle(node,k)[key],[property,pseudo]);
+  assert.equal(await style('[data-app-action-timeline-scroll]','maskImage'),'none');
+  assert.equal(await style('#root main','pointerEvents','::after'),'none');
+  assert.equal(await style('.h-toolbar-sm','webkitAppRegion'),'drag');
+  assert.equal(await style('[role=menubar] button','webkitAppRegion'),'no-drag');
+  assert.equal(await style('[role=menubar]','opacity'),'0.96');
+  assert.equal(await style('#root button:disabled','opacity'),'0.4');
+  assert.equal(await style('#root main','borderTopLeftRadius'),'12px');
+  await page.locator('#root aside').evaluate(n=>n.setAttribute('data-app-shell-left-panel-appearance',''));
+  assert.equal((await page.evaluate(inspectPrismLayout)).sidebarBlur,true);
+  assert.equal(await style('#root aside','maskImage'),'none');
+  assert.ok((await check()).left<25);
+  await page.locator('[data-app-shell-frame]').evaluate(n=>n.dataset.appShellSidebarOpen='false');
+  for(const titleStyle of ['clear','mist']){
+    await hostPatch(page,{...cfg,titleStyle});
+    assert.ok((await check()).left>220);
+  }
+  assert.equal(await style('#root main','borderTopLeftRadius'),'0px');
+  assert.match(await style('[data-app-shell-frame]','backdropFilter','::before'),/blur/);
+  await hostPatch(page,{...cfg,titleStyle:'mist',performanceMode:true});
+  assert.equal(await style('[data-app-shell-frame]','backdropFilter','::before'),'none');
+  assert.equal(await style('#root main','backdropFilter','::after'),'none');
+  assert.equal(await style('.host-footer','backdropFilter','::before'),'none');
+  await hostPatch(page,{...cfg,reduceCodexMotion:true});
+  assert.equal(await style('#root main','backdropFilter','::after'),'none');
+  assert.equal(await style('.host-footer','backdropFilter','::before'),'none');
+});
+
 test('composer glow has no opaque inset strips across window sizes',async t => {
   const page = await fixture(t);
   for (const width of [1920,1081]) {

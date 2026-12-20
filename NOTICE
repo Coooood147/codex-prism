@@ -13,7 +13,8 @@ OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
   - 2026-12-20 Added native Linux desktop launch, XDG entries, local
-    listener ownership checks and Linux test coverage.
+    listener ownership checks, feathered Linux wallpaper and transcript
+    edges, and Linux test coverage.
   - 2026-12-20 (v0.3.9) Integrated renderer improvements by wmy5555
     (PR #13) and opt-in Windows update recovery by Ghost1827 (PR #14).
   - 2026-12-19 (v0.3.8) Fixed smooth caret height in single-line composers.
