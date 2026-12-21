@@ -1,3 +1,4 @@
+/* Codex Prism · GPL-3.0-only · Modified 2026-12-21 by XiGuaOhh for v0.3.11. */
 /* Codex Prism · GPL-3.0-only · Modified 2026-12-20. Rendering optimizations by wmy5555 (#13). */
 /* Codex Prism · GPL-3.0-only · 2026-12-14 · Modified 2026-12-18
  * Bind the upstream horizon, ripple field and pointer optics to visible Codex
@@ -430,7 +431,8 @@ function mountConversation() {
     for (const change of changes) {
       // Replacing a text node cannot add controls or change turn identity.
       // Keep the existing deferred geometry pass while scrolling.
-      if (!details && !scrolled && change.type==='childList' &&
+      if (!scrolled && change.type==='childList' &&
+          (!details || (typing && composer?.contains(change.target) && change.target.closest?.(editorSel))) &&
           change.addedNodes.length<=1 && change.removedNodes.length<=1 &&
           change.addedNodes[0]?.nodeType!==1 && change.removedNodes[0]?.nodeType!==1) continue;
       if(!details && (change.attributeName==='data-tool-kind' || change.attributeName==='data-test-status' ||
@@ -530,7 +532,8 @@ function mountConversation() {
   function prioritize(ev) {
     if (!composer?.contains(ev.target)) return;
     if (ev.type==='input') hold(180);
-    if (!config.inputPriority || !ev.target.closest?.(editorSel)) return;
+    // Delay lens regeneration and decorative work independently of video pause.
+    if ((!config.inputPriority && !config.adaptiveFps) || !ev.target.closest?.(editorSel)) return;
     if (ev.type==='compositionstart') composing=true;
     if (ev.type==='compositionend') composing=false;
     if (!typing) {
@@ -563,7 +566,7 @@ function mountConversation() {
   }
   function refresh() {
     readingClock.apply();
-    if (!config.enabled || !config.inputPriority) endTyping();
+    if (!config.enabled || (!config.inputPriority && !config.adaptiveFps)) endTyping();
     focusBudget();
     const hidden=config.enabled && config.deepSleep && doc.hidden;
     if(hidden) {

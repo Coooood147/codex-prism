@@ -36,29 +36,29 @@ node bin/codex-prism.mjs status
 - 全新启动会在 `127.0.0.1` 开启随机调试端口。本机其他进程可能通过该端口控制客户端。Prism 会通过配置目录锁和 `/proc` 核对程序路径、用户和监听端口。若状态为 `bare-codex-running`，请完全退出客户端，再从 Prism 入口打开。登录页缺少对话控件，请在打开对话后运行 `node bin/codex-prism.mjs doctor` 检查布局。
 - 运行 `node bin/codex-prism.mjs uninstall` 停止后台并移除入口。默认保留 `~/.codex-prism` 中的配置和壁纸，加 `--purge` 可一并删除。要关闭调试端口，请完全退出客户端，再从原入口启动。开始菜单图标修复和更新恢复仅适用于 Windows。
 
-## Windows v0.3.9 下载与升级
+## Windows v0.3.11 下载与升级
 
-[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Codex-Prism-v0.3.9-Windows.zip) · [一键跨盘修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Drive.cmd) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.9)
+[Windows 完整包](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Codex-Prism-v0.3.11-Windows.zip) · [一键跨盘修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Repair-Prism-Drive.cmd) · [一键图标修复工具](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Repair-Prism-Icon.cmd) · [SHA-256 校验值](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/SHA256SUMS.txt) · [发布说明](https://github.com/XiGuaOhh/codex-prism/releases/tag/v0.3.11)
 
-**本次更新**　壁纸模糊为 0 时跳过滤镜。任务岛和桌宠工作台都不显示详情时，减少任务扫描。输入框边缘光效复用已测量的位置和画布。Windows 完整版新增 Codex 更新后的一次性恢复提示。
+**本次更新**　缓存和用量显示随模型按钮宽度自动避让，优化打字响应，缓和 Wallpaper Engine 场景闪白。
 
-**已安装 v0.2.0 至 v0.3.8**　按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，选择 **更新到 v0.3.9** 并确认。设置和壁纸会保留，支持一次离线回退。热更新保留原后台，无需逐版升级。
+**从旧版升级**　v0.2.0 至 v0.3.10 可按 **Alt + Shift + P → 系统 → 界面热更新 → 检查更新**，直接获取用量避让和输入优化。Wallpaper Engine 后台改进需要上方 Windows 完整包。
 
-**首次安装或启用更新恢复**　完整解压 Windows 包，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。保留安装目录和原有壁纸图库，无需先卸载。使用 Git 的用户请参阅[升级步骤](./CHANGELOG.md)。
+**首次安装或完整升级**　将 Windows 包解压到长期保留的目录，在包含 `package.json` 的目录运行 `npm.cmd run install:codex`。无需先卸载，原有设置和图库会保留。使用 Git 的用户请参阅[升级步骤](./CHANGELOG.md)。
 
-**只想修复白纸图标**　下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。已有用户无需重装、升级界面或使用管理员权限。
+**只想修复白纸图标**　下载并双击 [Repair-Prism-Icon.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Repair-Prism-Icon.cmd)，运行一次后重新打开开始菜单。已有用户无需重装、升级界面或使用管理员权限。
 
 ### 跨盘安装与快捷方式
 
-**跨盘安装**　商店版 Codex 放在其他盘，Prism 一直等待连接时，可以完整升级，或双击独立的 [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.9/Repair-Prism-Drive.cmd)。工具会通过 Prism 启动器定位安装目录。未找到时，可放到原 Prism 的 `package.json` 旁运行。支持 v0.2.0 至 v0.3.5 原版，离线核对文件后仅更新 `src/platform/win-codex-native.cs`，原件保留在同目录的 `.cs.prism-backup` 文件中。不会覆盖自定义代码、修改 Codex 或关闭正在运行的会话。使用 Git 升级前留意该文件的本地改动。
+**跨盘安装**　商店版 Codex 放在其他盘，Prism 一直等待连接时，可以完整升级，或双击独立的 [Repair-Prism-Drive.cmd](https://github.com/XiGuaOhh/codex-prism/releases/download/v0.3.11/Repair-Prism-Drive.cmd)。工具会通过 Prism 启动器定位安装目录。未找到时，可放到原 Prism 的 `package.json` 旁运行。支持 v0.2.0 至 v0.3.5 原版，离线核对文件后仅更新 `src/platform/win-codex-native.cs`，原件保留在同目录的 `.cs.prism-backup` 文件中。不会覆盖自定义代码、修改 Codex 或关闭正在运行的会话。使用 Git 升级前留意该文件的本地改动。
 
-**热更新范围**　渲染优化可通过界面热更新安装。更新恢复需要完整升级。
+**热更新范围**　界面包仅更新脚本和样式。场景降帧和亮度保护需完整升级。需要回退完整安装时，从旧版目录重新运行安装命令。
 
 **更新恢复**　Codex 更新后自动重启时，如果 Prism 在同一次更新中连续两次检测到无法连接，Prism 会询问是否重新打开 Codex。默认选「否」，90 秒不操作也会跳过。选择「是」后，请保存工作并在 10 分钟内从托盘退出。Prism 不会强制关闭 Codex。在此期间意外退出也可能触发一次重开。若检测到你已自行重开，则跳过恢复。
 
 ### 开始菜单图标
 
-完整安装 v0.3.9 会把本机 Codex 图标保存到 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店更新清理旧版本目录后，快捷方式仍可使用这份副本。需要刷新时，按 **Alt + Shift + P → 系统 → 开始菜单图标 → 修复图标**。
+完整安装 v0.3.11 会把本机 Codex 图标保存到 `%USERPROFILE%\.codex-prism\CodexPrism.ico`。商店更新清理旧版本目录后，快捷方式仍可使用这份副本。需要刷新时，按 **Alt + Shift + P → 系统 → 开始菜单图标 → 修复图标**。
 
 工具只处理当前用户开始菜单中的 **Codex (Prism)**，保留名称和自定义图标，不改动官方应用、桌面副本或任务栏固定项。界面回退不会撤销本地修复。
 
@@ -69,6 +69,17 @@ node bin/codex-prism.mjs status
 已安装完整版可在「外观 → 原生主题导出」单独关闭或启用复制入口。只有点击复制时才生成当前配色的主题码，包含可用的界面和代码字体名称，以及已取样的强调色。它不包含壁纸文件、路径、聊天、脚本或账号信息。字体需要本机已安装。以[官方外观设置](https://developers.openai.com/codex/app/settings)的导入预览为准，分享格式可能随客户端版本变化。保留原来的主题码便于恢复。
 
 完整版通过本机调试接口在窗口中运行脚本。它是非官方扩展，无法保证符合所有使用条款或账户零风险。只想保留配色的用户可先导出，按下文卸载完整版，从托盘彻底退出客户端，再从官方入口重新打开并导入。关闭面板或关掉特效不会关闭已经启动的调试端口。导入码不会安装壁纸、桌宠或动效。
+
+## Wallpaper Engine（Windows）
+
+Wallpaper Engine 为可选功能。默认启动不扫描 Steam，首次打开主窗口的壁纸页或恢复已开启的壁纸时才检测。未找到兼容壁纸时隐藏该功能，普通图库照常使用。新安装或添加壁纸后重启 Prism 即可重新检测。
+
+按 **Alt + Shift + P → 壁纸 → Wallpaper Engine**。先开启 Prism 的图库壁纸，再点缩略图。首次使用默认关闭，关闭后恢复图库壁纸。主窗口重启后会恢复上次选择、总开关、播放模式和音频开关。切换到另一张壁纸时默认静音。设置保存在用户目录的 `.codex-prism/wallpaper-engine.json`，只记录本地条目标识和开关，不保存媒体路径。找不到上次选择时不自动改播其他壁纸。
+
+- 场景支持省电循环和纯实时。省电模式将约 24 秒的画面缓存在内存中，之后关闭预览场景。纯实时会持续运行一个独立场景，功耗更高。
+- 支持本机 Steam 库中兼容的场景、H.264 MP4 和非空本地场景项目。无法隔离音轨的场景不加载。MP4（上限 512 MiB）和下述 WebM 均优先按需读取，边读边播。为此，Prism 在主窗口的独立脚本环境中通过 `DOM.setFileInputFiles` 将已核验的图库视频交给未插入页面的文件控件，只把临时 Blob 地址传给播放器。界面不能指定文件路径，不上传视频，不开额外端口。客户端不支持时回退到完整分块加载，等待时间和内存占用会增加。场景音乐仅支持可单独播放的单条 MP3，失焦时静音。
+- 网页预设若指定本地 VP8/VP9 WebM（上限 1 GiB），会出现在「视频」中。兼容的 VP9 + Opus WebM（≥ 256 MiB 且可识别帧时长）使用小段循环缓冲，复用 1 MiB 读取区并定期清理已播放内容。时间轴不连续、解码停滞或系统不支持时恢复原生循环播放。独立 MP3（上限 128 MiB）只在打开音频后加载。其他有兼容封面的网页项目在「网页」中仅显示预览图，支持 GIF 动图。Prism 不执行网页脚本，不包含网页特效或音频响应。
+- 安装 Prism 后只需要 Windows 与 Steam 版 Wallpaper Engine。场景播放需要先运行 64 位 Wallpaper Engine。采集使用系统自带的 Windows PowerShell、.NET Framework 和 GDI+，不要求安装 Python、FFmpeg 或特定显卡编码器。系统策略禁用 PowerShell 或 Add-Type 时，场景可能无法播放。省电模式最多缓存约 24 秒或 80 MiB。独立聊天窗口不另开场景。
 
 ## 演示同款视频壁纸「极光流光」
 
@@ -217,7 +228,7 @@ npm run probe
 
 ### 界面热更新
 
-v0.2.0 至 v0.3.8 均可直接热更新到 v0.3.9，已热更新过的用户也能继续升级。无需手动下载 JSON。后台保留原版本。旧版后台运行新版界面时，用量显示偏好保存在本机，完整升级后首次修改设置时迁移。网络重试和多窗口诊断需要 v0.2.3 或更高版本的完整包。
+以下步骤仅更新界面，后台版本保持不变。
 
 1. 按 **Alt + Shift + P**，进入 **系统 → 界面热更新**。点击 **检查更新** 才会请求 [项目的正式发布版本](https://github.com/XiGuaOhh/codex-prism/releases)。启动、打开面板和空闲时都不会自动检查。
 2. 核对版本和大小，选择更新并确认。确认后，守护进程下载界面包，验证维护者签名、版本和文件列表，再在已连接的主窗口、独立对话窗口切换。无需关闭 Codex。壁纸可能短暂重新载入。请先完成壁纸导入。

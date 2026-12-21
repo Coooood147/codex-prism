@@ -1,5 +1,5 @@
 Codex Prism — Optical UI, Wallpaper Studio & Pixel Companions for OpenAI Codex Desktop
-Derivative / Port Notice (Modified: 2026-12-20 by XiGuaOhh)
+Derivative / Port Notice (Modified: 2026-12-21 by XiGuaOhh)
 Original Upstream Work: Obsidian Prism (https://github.com/RMvdesi/obsidian-prism)
 Copyright (C) 2026 RMvdesi
 
@@ -12,6 +12,9 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-21 (v0.3.11) Adjusted usage layout, typing work and scene playback.
+  - 2026-12-21 (v0.3.10) Added optional Wallpaper Engine support on Windows,
+    local video playback, scene capture, audio controls and bounded WebM buffering.
   - 2026-12-20 Added native Linux desktop launch, XDG entries, local
     listener ownership checks, feathered Linux wallpaper and transcript
     edges, and Linux test coverage.
