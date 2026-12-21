@@ -32,8 +32,9 @@ node bin/codex-prism.mjs launch
 node bin/codex-prism.mjs status
 ```
 
-- 从应用菜单打开 **Codex (Prism)**，按 **Alt + Shift + P** 打开面板。安装会在 `$XDG_DATA_HOME/applications` 添加菜单入口，在 `$XDG_CONFIG_HOME/autostart` 添加后台自启动项。两个变量分别默认为 `~/.local/share`、`~/.config`。移动源码或 Node 程序后请重新安装。
-- 全新启动会在 `127.0.0.1` 开启随机调试端口。本机其他进程可能通过该端口控制客户端。Prism 会通过配置目录锁和 `/proc` 核对程序路径、用户和监听端口。若状态为 `bare-codex-running`，请完全退出客户端，再从 Prism 入口打开。登录页缺少对话控件，请在打开对话后运行 `node bin/codex-prism.mjs doctor` 检查布局。
+- 从应用菜单打开 **Codex (Prism)**，按 **Alt + Shift + P** 打开面板。安装会在 `$XDG_DATA_HOME/applications` 添加菜单入口，在 `$XDG_CONFIG_HOME/autostart` 添加后台自启动项。两个变量分别默认为 `~/.local/share`、`~/.config`。移动源码或 Node 程序后请重新安装。重装会保留登录自启动偏好，包括在自启动文件中设置的 `Hidden=true` 或 `X-GNOME-Autostart-enabled=false`。
+- 全新启动会在 `127.0.0.1` 开启随机调试端口。本机其他进程可能通过该端口控制客户端。Prism 会通过配置目录锁和 `/proc` 核对程序路径、用户和监听端口。登录页缺少对话控件，请在打开对话后运行 `node bin/codex-prism.mjs doctor` 检查布局。
+- 若状态为 `bare-codex-running`，请保存工作、完全退出客户端，再从 **Codex (Prism)** 重新打开。Prism 会保留当前会话。若缺少 `notify-send` 或通知发送失败，Prism 会依次尝试用 Zenity、KDialog 和 xmessage 弹窗提示。如果都未安装，可在终端运行上面的启动命令查看提示。
 - 运行 `node bin/codex-prism.mjs uninstall` 停止后台并移除入口。默认保留 `~/.codex-prism` 中的配置和壁纸，加 `--purge` 可一并删除。要关闭调试端口，请完全退出客户端，再从原入口启动。开始菜单图标修复和更新恢复仅适用于 Windows。
 
 ## Windows v0.3.11 下载与升级

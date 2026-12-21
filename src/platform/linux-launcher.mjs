@@ -1,5 +1,5 @@
-/* Codex Prism · GPL-3.0-only · Per-user Linux desktop and XDG autostart. */
-import { spawn } from 'node:child_process';
+/* Codex Prism · GPL-3.0-only · Per-user Linux desktop and XDG autostart · Modified 2026-12-21. */
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +10,8 @@ import { probeCodexPackageSync } from './codex-env.mjs';
 import { configHome } from './linux-codex.mjs';
 
 const cli = fileURLToPath(new URL('../../bin/codex-prism.mjs', import.meta.url));
-const marker = 'X-Codex-Prism-Managed=true';
+const marker = 'X-Codex-Prism-Managed';
+const startupKeys = ['Hidden', 'X-GNOME-Autostart-enabled'];
 
 function entries() {
   const data = process.env.XDG_DATA_HOME;
@@ -29,27 +30,40 @@ function quote(arg) {
   return '"' + escaped + '"';
 }
 
-function desktop(name, command, pkg) {
+function desktop(name, command, pkg, preferences = []) {
   const args = [process.execPath, cli, command];
   if (process.env.PRISM_CODEX_DIR) args.unshift('/usr/bin/env', 'PRISM_CODEX_DIR=' + pkg.installLocation);
   return [
-    '[Desktop Entry]', 'Type=Application', marker, 'Name=' + name,
+    '[Desktop Entry]', 'Type=Application', marker + '=true', 'Name=' + name,
     'Exec=' + args.map(quote).join(' '), 'Icon=' + pkg.icon,
-    'Terminal=false', 'Categories=Development;', '',
+    'Terminal=false', 'Categories=Development;', ...preferences, '',
   ].join('\n');
 }
 
-function managed(file) {
-  if (!fs.existsSync(file)) return false;
+function managedEntry(file, { installing = false } = {}) {
   assertNoSymlink(file);
-  return fs.readFileSync(file, 'utf8').split(/\r?\n/).includes(marker);
+  if (!fs.existsSync(file)) return null;
+  const fields = new Map();
+  let inEntry = false;
+  for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('[')) inEntry = line === '[Desktop Entry]';
+    const eq = line.indexOf('=');
+    if (inEntry && eq > 0) fields.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  if (fields.get(marker) === 'true') return fields;
+  if (installing) throw Error('Unmanaged desktop entry: ' + file);
+  return null;
+}
+
+function autostartEnabled(entry) {
+  return !!entry && entry.get('Hidden') !== 'true' && entry.get('X-GNOME-Autostart-enabled') !== 'false';
 }
 
 export function getScheduledTaskStatus() {
   const { shortcutPath, autostartPath } = entries();
-  const exists = managed(autostartPath);
-  const disabled = exists && /^(Hidden=true|X-GNOME-Autostart-enabled=false)$/m.test(fs.readFileSync(autostartPath, 'utf8'));
-  return { exists, autostartEnabled: exists && !disabled, shortcutInstalled: managed(shortcutPath), autostartPath };
+  const entry = managedEntry(autostartPath);
+  return { exists: !!entry, autostartEnabled: autostartEnabled(entry), shortcutInstalled: !!managedEntry(shortcutPath), autostartPath };
 }
 
 function requirePackage() {
@@ -61,12 +75,13 @@ function requirePackage() {
 export function installEntrypoints() {
   const pkg = requirePackage();
   const files = entries();
-  for (const file of Object.values(files)) {
-    assertNoSymlink(file);
-    if (fs.existsSync(file) && !managed(file)) throw Error('Unmanaged desktop entry: ' + file);
-  }
+  managedEntry(files.shortcutPath, { installing: true });
+  const previous = managedEntry(files.autostartPath, { installing: true });
+  // Only carry over explicit booleans. Always regenerate Exec and the package paths.
+  const preferences = startupKeys.filter(key => ['true', 'false'].includes(previous?.get(key)))
+    .map(key => key + '=' + previous.get(key));
   atomicWriteFileSync(files.shortcutPath, desktop('Codex (Prism)', 'launch', pkg));
-  atomicWriteFileSync(files.autostartPath, desktop('Codex Prism Daemon', 'daemon', pkg));
+  atomicWriteFileSync(files.autostartPath, desktop('Codex Prism Daemon', 'daemon', pkg, preferences));
   return { ...files, autostartRegistered: true, codexVersion: pkg.version };
 }
 
@@ -74,7 +89,7 @@ export function uninstallEntrypoints({ purge = false } = {}) {
   const paths = getPaths();
   const removed = [];
   for (const file of Object.values(entries())) {
-    if (managed(file)) {
+    if (managedEntry(file)) {
       fs.unlinkSync(file);
       removed.push(file);
     }
@@ -106,6 +121,27 @@ export function startDaemonDetached() {
   return detached(process.execPath, [cli, 'daemon']);
 }
 
+async function showRestartNotice(message) {
+  const title = 'Codex Prism';
+  // A successful spawn can still fail to deliver to the notification service.
+  const notice = spawnSync('notify-send', [title, message], { stdio: 'ignore', timeout: 3000, killSignal: 'SIGKILL' });
+  if (notice.status === 0) return 'notify-send';
+  // The menu entry has Terminal=false. Leave the dialog open independently
+  // of the launcher and never issue a quit or restart to the running app.
+  for (const [tool, args] of [
+    ['zenity', ['--info', '--title', title, '--text', message]],
+    ['kdialog', ['--title', title, '--msgbox', message]],
+    ['xmessage', ['-center', '-title', title, '-buttons', 'OK:0', message]],
+  ]) {
+    try {
+      await detached(tool, args);
+      return tool;
+    } catch { /* try the next desktop's dialog helper */ }
+  }
+  console.error(title + ': ' + message);
+  return 'stderr';
+}
+
 export async function launchCodexAndEnsureDaemon() {
   const pkg = requirePackage();
   const args = pkg.mainProcessCount ? [] : ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'];
@@ -113,8 +149,8 @@ export async function launchCodexAndEnsureDaemon() {
   await startDaemonDetached();
   if (pkg.bareCodexRunning) {
     const message = 'Save your work, fully quit the desktop app, then reopen Codex (Prism) to enable local debugging.';
-    await detached('notify-send', ['Codex Prism', message]).catch(() => {});
-    return { ok: true, action: 'focused_bare', message };
+    const notification = await showRestartNotice(message);
+    return { ok: true, action: 'focused_bare', message, notification };
   }
   return { ok: true, action: pkg.activePort ? 'focused_existing' : 'launched_with_cdp', launchedPid };
 }

@@ -32,8 +32,9 @@ node bin/codex-prism.mjs launch
 node bin/codex-prism.mjs status
 ```
 
-- Open **Codex (Prism)** from the applications menu and press **Alt + Shift + P**. Installation adds a launcher under `$XDG_DATA_HOME/applications` and a daemon under `$XDG_CONFIG_HOME/autostart` (defaults to `~/.local/share` and `~/.config`). Reinstall if you move the source or Node executable.
-- A fresh launch enables local debugging on a random port on `127.0.0.1`. Other local processes could control the app through that port. Prism checks the profile lock, executable, user and listener via `/proc`. If status reports `bare-codex-running`, quit the app completely and reopen via Prism. Run `node bin/codex-prism.mjs doctor` with a chat open for layout checks. The sign-in screen lacks chat controls.
+- Open **Codex (Prism)** from the applications menu and press **Alt + Shift + P**. Installation adds a launcher under `$XDG_DATA_HOME/applications` and a daemon under `$XDG_CONFIG_HOME/autostart` (defaults to `~/.local/share` and `~/.config`). Reinstall if you move the source or Node executable. Reinstalling keeps your login preference, including `Hidden=true` or `X-GNOME-Autostart-enabled=false` in the managed autostart file.
+- A fresh launch enables local debugging on a random port on `127.0.0.1`. Other local processes could control the app through that port. Prism checks the profile lock, executable, user and listener via `/proc`. Run `node bin/codex-prism.mjs doctor` with a chat open for layout checks. The sign-in screen lacks chat controls.
+- If status reports `bare-codex-running`, save your work, fully quit the desktop app and reopen **Codex (Prism)**. Prism leaves the current session open. If `notify-send` is unavailable or fails, Prism tries Zenity, KDialog and xmessage in order. If none are installed, run the launch command above to read the prompt in a terminal.
 - Run `node bin/codex-prism.mjs uninstall` to stop Prism and remove its entries. Settings and wallpapers remain in `~/.codex-prism` unless you add `--purge`. Fully quit the desktop app and use its original launcher to close the debugging port. Start menu repair and update recovery are Windows-only.
 
 ## Get v0.3.11 for Windows

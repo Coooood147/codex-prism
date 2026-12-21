@@ -12,6 +12,8 @@ Obsidian Prism (`https://github.com/RMvdesi/obsidian-prism`) adapted cleanly for
 OpenAI Codex Desktop (Windows MSIX / Electron) starting on 2026-12-14.
 
 Notice of Modification (GPL-3.0 Section 5(a)):
+  - 2026-12-21 Preserved Linux login preferences on reinstall, added fallback
+    restart dialogs and supported native absolute paths in catalog checks.
   - 2026-12-21 (v0.3.11) Adjusted usage layout, typing work and scene playback.
   - 2026-12-21 (v0.3.10) Added optional Wallpaper Engine support on Windows,
     local video playback, scene capture, audio controls and bounded WebM buffering.

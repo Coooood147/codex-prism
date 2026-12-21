@@ -1,12 +1,13 @@
-/* Codex Prism · GPL-3.0-only · Isolated native Linux desktop checks. */
+/* Codex Prism · GPL-3.0-only · Isolated native Linux desktop checks · Modified 2026-12-21. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { ownsLinuxPort } from '../src/platform/linux-codex.mjs';
 import { readPortFileDetails } from '../src/platform/codex-env.mjs';
@@ -65,6 +66,72 @@ test('Linux validates the desktop package and uses XDG paths without touching un
   assert.equal(fs.existsSync(path.join(home, '.codex-prism', 'config.json')), true);
   run('uninstall', '--purge');
   assert.equal(fs.existsSync(path.join(home, '.codex-prism')), false);
+});
+
+test('Linux reinstall refreshes Exec while preserving each desktop autostart preference', linux, t => {
+  const { root, run } = fixture(t);
+  fs.writeFileSync(path.join(root, 'ChatGPT'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  try {
+    const { shortcutPath, autostartPath } = run('install');
+    assert.equal(run('status').scheduledTask.autostartEnabled, true);
+    const stale = fs.readFileSync(autostartPath, 'utf8').replace(/^Exec=.*$/m, 'Exec=/old/path');
+    for (const [flags, enabled] of [
+      [['Hidden=true'], false],
+      [['X-GNOME-Autostart-enabled=false'], false],
+      [['Hidden=false', 'X-GNOME-Autostart-enabled=true'], true],
+    ]) {
+      fs.writeFileSync(autostartPath, stale + flags.join('\r\n') + '\r\n[Desktop Action Other]\r\nHidden=true\r\n');
+      assert.equal(run('install').ok, true);
+      const entry = fs.readFileSync(autostartPath, 'utf8');
+      assert.deepEqual(entry.match(/^(?:Hidden|X-GNOME-Autostart-enabled)=.*$/gm), flags);
+      assert.match(entry, /^Exec=.*"daemon"$/m);
+      assert.doesNotMatch(entry, /old\/path/);
+      assert.doesNotMatch(fs.readFileSync(shortcutPath, 'utf8'), /Hidden=|X-GNOME-Autostart-enabled=/);
+      assert.equal(run('status').scheduledTask.autostartEnabled, enabled);
+    }
+  } finally {
+    run('uninstall');
+  }
+});
+
+test('Linux bare launch shows a dialog when notification delivery is unavailable and keeps the session alive', linux, async t => {
+  const { home, root, env, run } = fixture(t);
+  // A private executable and matching lock exercise the real /proc check.
+  // Its original process stays blocked on stdin until test cleanup.
+  const executable = path.join(root, 'ChatGPT');
+  fs.copyFileSync('/bin/sh', executable);
+  const desktop = spawn(executable, ['-c', 'read line'], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+  await once(desktop, 'spawn');
+  const profile = path.join(env.XDG_CONFIG_HOME, 'Codex');
+  fs.mkdirSync(profile, { recursive: true });
+  fs.symlinkSync('linux-host-' + desktop.pid, path.join(profile, 'SingletonLock'));
+  env.PATH = path.join(home, 'tools');
+  fs.mkdirSync(env.PATH);
+  const helper = (name, script) => fs.writeFileSync(path.join(env.PATH, name), '#!/bin/sh\n' + script + '\n', { mode: 0o700 });
+  const dialog = path.join(home, 'dialog');
+  helper('zenity', 'printf "%s\\n" "$@" > "$HOME/dialog"');
+  try {
+    assert.equal(run('install').state.status, 'bare-codex-running');
+    for (const exit of [null, 1, 0]) {
+      if (exit !== null) helper('notify-send', 'exit ' + exit);
+      const launch = run('launch');
+      assert.equal(launch.action, 'focused_bare');
+      assert.equal(launch.notification, exit === 0 ? 'notify-send' : 'zenity');
+      if (exit !== 0) {
+        for (let i = 0; i < 100 && !fs.existsSync(dialog); i++) await delay(10);
+        const shown = fs.readFileSync(dialog, 'utf8');
+        assert.match(shown, /--info/);
+        assert.match(shown, /Save your work.*fully quit.*reopen Codex \(Prism\)/);
+        fs.unlinkSync(dialog);
+      }
+      assert.equal(run('status').codexEndpoint.reachable, false);
+      assert.equal(fs.existsSync(dialog), false);
+      assert.equal(process.kill(desktop.pid, 0), true);
+    }
+  } finally {
+    desktop.stdin.end();
+    run('uninstall');
+  }
 });
 
 test('Linux checks the profile lock, executable and listening socket, not just a port file', linux, async t => {
